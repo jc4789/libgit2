@@ -108,8 +108,8 @@ static int transport_find_fn(
 	bool bundle_probed = false;
 	int error;
 
-#ifdef GIT_WIN32
-	/* On Windows, it might not be possible to discern between absolute local
+#if defined(GIT_WIN32) || defined(GIT_NOCTURNE)
+	/* On Windows and Nocturne, it might not be possible to discern between absolute local
 	 * and ssh paths - first check if this is a valid local path that points
 	 * to a directory and if so assume local path, else assume SSH */
 
@@ -118,7 +118,7 @@ static int transport_find_fn(
 		definition = &local_transport_definition;
 #endif
 
-#ifdef GIT_WIN32
+#if defined(GIT_WIN32) || defined(GIT_NOCTURNE)
 	/* Probe a drive-rooted file before the colon check so that a Windows
 	 * drive letter is not mistaken for an SSH host. */
 	if (!definition && git_fs_path_root(url) > 0) {
@@ -148,7 +148,7 @@ static int transport_find_fn(
 			definition = bundle_definition();
 	}
 
-#ifndef GIT_WIN32
+#if !defined(GIT_WIN32) && !defined(GIT_NOCTURNE)
 	/* Check to see if the path points to a file on the local file system */
 	if (!definition && git_fs_path_exists(url) && git_fs_path_isdir(url))
 		definition = &local_transport_definition;

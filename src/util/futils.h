@@ -406,7 +406,9 @@ extern void git_futils_filestamp_set_from_stat(
  * @param path Path of the directory to sync.
  * @return 0 on success, -1 on error
  */
+#ifndef GIT_NOCTURNE /* a Nocturne folder has no handle: git_futils_fsync_parent saves the document */
 extern int git_futils_fsync_dir(const char *path);
+#endif
 
 /**
  * `fsync` the parent directory of the given path, if `fsync` is

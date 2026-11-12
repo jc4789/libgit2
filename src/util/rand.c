@@ -71,6 +71,20 @@ GIT_INLINE(int) getseed(uint64_t *seed)
 	return 0;
 }
 
+#elif defined(GIT_NOCTURNE)
+
+GIT_INLINE(int) getseed(uint64_t *seed)
+{
+	n_result r = n_random(seed, sizeof(*seed));
+
+	if (r < 0) {
+		git_nocturne_failed(r);
+		git_error_set(GIT_ERROR_OS, "could not get a random seed");
+		return -1;
+	}
+	return 0;
+}
+
 #else
 
 GIT_INLINE(int) getseed(uint64_t *seed)

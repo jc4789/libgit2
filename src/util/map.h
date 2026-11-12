@@ -32,6 +32,9 @@ typedef struct { /* memory mapped buffer	*/
 	size_t len; /* data length			*/
 #ifdef GIT_WIN32
 	HANDLE fmh; /* file mapping handle */
+#elif defined(GIT_NOCTURNE)
+	void *base;   /* the pages: data is in the first of them */
+	size_t bytes; /* their size, for n_memory_release */
 #endif
 } git_map;
 

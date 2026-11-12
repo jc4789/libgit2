@@ -123,6 +123,8 @@ const char *git_libgit2_feature_backend(git_feature_t feature)
 		return "pthread";
 #elif defined(GIT_THREADS_WIN32)
 		return "win32";
+#elif defined(GIT_THREADS_NOCTURNE)
+		return "nocturne";
 #elif defined(GIT_THREADS)
 		GIT_ASSERT_WITH_RETVAL(!"Unknown threads backend", NULL);
 #endif
@@ -145,6 +147,8 @@ const char *git_libgit2_feature_backend(git_feature_t feature)
 		return "schannel";
 #elif defined(GIT_HTTPS_WINHTTP)
 		return "winhttp";
+#elif defined(GIT_HTTPS_NOCTURNE)
+		return "nocturne";
 #elif defined(GIT_HTTPS)
 		GIT_ASSERT_WITH_RETVAL(!"Unknown HTTPS backend", NULL);
 #endif
@@ -181,6 +185,8 @@ const char *git_libgit2_feature_backend(git_feature_t feature)
 		return "llhttp";
 #elif defined(GIT_HTTPPARSER_BUILTIN)
 		return "builtin";
+#elif defined(GIT_HTTPS_NOCTURNE)
+		return "nocturne"; /* the system's HTTP client reads the responses */
 #endif
 		GIT_ASSERT_WITH_RETVAL(!"Unknown HTTP parser backend", NULL);
 		break;

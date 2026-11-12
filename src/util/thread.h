@@ -70,6 +70,8 @@ typedef git_atomic32 git_atomic_ssize;
 
 #ifdef GIT_WIN32
 #   include "win32/thread.h"
+#elif defined(GIT_NOCTURNE)
+#   include "nocturne/thread.h"
 #else
 #   include "unix/pthread.h"
 #endif
@@ -431,6 +433,8 @@ GIT_INLINE(int64_t) git_atomic64_get(git_atomic64 *a)
 # define git_tlsdata_key int
 #elif defined(GIT_WIN32)
 # define git_tlsdata_key DWORD
+#elif defined(GIT_NOCTURNE)
+# define git_tlsdata_key tss_t
 #elif defined(_POSIX_THREADS)
 # define git_tlsdata_key pthread_key_t
 #else

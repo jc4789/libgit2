@@ -52,6 +52,8 @@ typedef struct git_str git_str;
 
 #if (defined(_WIN32)) && !defined(__CYGWIN__)
 # define GIT_WIN32 1
+#elif defined(__nocturne__)
+# define GIT_NOCTURNE 1
 #endif
 
 #include <assert.h>
@@ -61,8 +63,10 @@ typedef struct git_str git_str;
 #include <stdio.h>
 #include <string.h>
 
-#include <sys/types.h>
-#include <sys/stat.h>
+#ifndef GIT_NOCTURNE
+# include <sys/types.h>
+# include <sys/stat.h>
+#endif
 
 #ifdef GIT_WIN32
 
@@ -80,6 +84,11 @@ typedef struct git_str git_str;
 # ifdef GIT_THREADS
 #  include "win32/thread.h"
 # endif
+
+#elif defined(GIT_NOCTURNE)
+
+# include <nocturne.h>
+# include "nocturne/nocturne-compat.h"
 
 #else
 

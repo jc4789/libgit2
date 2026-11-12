@@ -293,6 +293,13 @@ GIT_INLINE(uint64_t) git_time_monotonic(void)
 	return GetTickCount64();
 }
 
+#elif defined(GIT_NOCTURNE)
+
+GIT_INLINE(uint64_t) git_time_monotonic(void)
+{
+	return n_clock_monotonic() / N_NS_PER_MS;
+}
+
 #elif __APPLE__
 
 #include <mach/mach_time.h>

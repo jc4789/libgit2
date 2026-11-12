@@ -46,7 +46,7 @@ static bool bundle_is_local_path(const char *url)
 	if (git_net_str_is_url(url))
 		return false;
 
-#ifdef GIT_WIN32
+#if defined(GIT_WIN32) || defined(GIT_NOCTURNE)
 	if (git_fs_path_root(url) > 0)
 		return true;
 #endif
@@ -351,7 +351,7 @@ static int bundle_download_pack(
 	 * Connect left the descriptor here, but a previous download may
 	 * have moved it; a retry must start at the first byte of the pack.
 	 */
-	if (p_lseek(t->fd, (off_t)t->parser.header.pack_offset, SEEK_SET) < 0) {
+	if (p_lseek(t->fd, (off64_t)t->parser.header.pack_offset, SEEK_SET) < 0) {
 		git_error_set(GIT_ERROR_OS, "failed to seek in bundle");
 		return -1;
 	}

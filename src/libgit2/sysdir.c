@@ -15,7 +15,7 @@
 # include "fs_path.h"
 # include "win32/path_w32.h"
 # include "win32/utf-conv.h"
-#else
+#elif !defined(GIT_NOCTURNE)
 # include <unistd.h>
 # include <pwd.h>
 #endif
@@ -263,12 +263,28 @@ static int git_sysdir_guess_system_dirs(git_str *out)
 {
 #ifdef GIT_WIN32
 	return git_win32__find_system_dirs(out, "etc");
+#elif defined(GIT_NOCTURNE)
+	/* Nocturne has no Git configuration for the whole system. */
+	git_str_clear(out);
+	return 0;
 #else
 	return git_str_sets(out, "/etc");
 #endif
 }
 
-#ifndef GIT_WIN32
+#ifdef GIT_NOCTURNE
+/* A folder for libgit2, which writes paths with '/'. */
+static int set_folder(git_str *out, const char *folder)
+{
+	if (git_str_sets(out, folder) < 0)
+		return -1;
+
+	git_fs_path_mkposix(out->ptr);
+	return 0;
+}
+#endif
+
+#if !defined(GIT_WIN32) && !defined(GIT_NOCTURNE)
 static int get_passwd_home(git_str *out, uid_t uid)
 {
 	struct passwd pwd, *pwdptr;
@@ -317,6 +333,9 @@ static int git_sysdir_guess_home_dirs(git_str *out)
 	};
 
 	return find_win32_dirs(out, global_tmpls);
+#elif defined(GIT_NOCTURNE)
+	/* The user's folder, C:\Users\<name> ("C:\" for the system). */
+	return set_folder(out, n_user_folder());
 #else
 	int error;
 	uid_t uid, euid;
@@ -371,6 +390,16 @@ static int git_sysdir_guess_xdg_dirs(git_str *out)
 	};
 
 	return find_win32_dirs(out, global_tmpls);
+#elif defined(GIT_NOCTURNE)
+	/* Git's folder among the user's app data (n_app_data_folder); none when there is no such folder. */
+	char folder[GIT_PATH_MAX];
+
+	if (n_app_data_folder("Git", folder, sizeof(folder)) < 0) {
+		git_str_clear(out);
+		return 0;
+	}
+
+	return set_folder(out, folder);
 #else
 	git_str env = GIT_STR_INIT;
 	int error;
@@ -408,6 +437,10 @@ static int git_sysdir_guess_template_dirs(git_str *out)
 {
 #ifdef GIT_WIN32
 	return git_win32__find_system_dirs(out, "share/git-core/templates");
+#elif defined(GIT_NOCTURNE)
+	/* No templates folder: a new repository gets libgit2's own. */
+	git_str_clear(out);
+	return 0;
 #else
 	return git_str_sets(out, "/usr/share/git-core/templates");
 #endif

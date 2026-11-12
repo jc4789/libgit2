@@ -5,11 +5,14 @@
  * a Linking Exception. For full terms see the included COPYING file.
  */
 
+#include "git2_util.h"
+
+/* Nocturne's responses are read by the system's HTTP client (nocturne_http.c). */
+#if defined(GIT_HTTP) && !defined(GIT_HTTPS_NOCTURNE)
+
 #include "httpparser.h"
 
 #include <string.h>
-
-#ifdef GIT_HTTP
 
 #if defined(GIT_HTTPPARSER_HTTPPARSER)
 

@@ -10,7 +10,9 @@
 #include "git2_util.h"
 
 #include <stdlib.h>
-#include <fcntl.h>
+#ifndef GIT_NOCTURNE
+# include <fcntl.h>
+#endif
 #include <time.h>
 
 /* stat: file mode type testing macros */
@@ -131,8 +133,10 @@ extern int p_write(git_file fd, const void *buf, size_t cnt);
 extern ssize_t p_pread(int fd, void *data, size_t size, off64_t offset);
 extern ssize_t p_pwrite(int fd, const void *data, size_t size, off64_t offset);
 
-#define p_close(fd) close(fd)
-#define p_umask(m) umask(m)
+#ifndef GIT_NOCTURNE
+# define p_close(fd) close(fd)
+# define p_umask(m) umask(m)
+#endif
 
 extern int p_open(const char *path, int flags, ...);
 extern int p_creat(const char *path, mode_t mode);
@@ -153,11 +157,17 @@ extern size_t p_fsync__cnt;
  */
 #ifdef GIT_WIN32
 #	include "win32/posix.h"
+#elif defined(GIT_NOCTURNE)
+#	include "nocturne/posix.h"
 #else
 #	include "unix/posix.h"
 #endif
 
 #include "strnlen.h"
+
+/* Nocturne lists folders with n_folder_entries (fs_path.c), and finds addresses and waits on
+   connections in streams/socket.c: what follows is not part of its layer. */
+#ifndef GIT_NOCTURNE
 
 #ifdef NO_READDIR_R
 GIT_INLINE(int) p_readdir_r(DIR *dirp, struct dirent *entry, struct dirent **result)
@@ -216,5 +226,7 @@ struct pollfd {
 
 extern int p_poll(struct pollfd *fds, unsigned int nfds, int timeout);
 #endif
+
+#endif /* !GIT_NOCTURNE */
 
 #endif

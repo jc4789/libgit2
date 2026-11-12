@@ -10,7 +10,7 @@
 
 bool git_http__expect_continue = false;
 
-#if defined(GIT_HTTP) && !defined(GIT_HTTPS_WINHTTP)
+#if defined(GIT_HTTP) && !defined(GIT_HTTPS_WINHTTP) && !defined(GIT_HTTPS_NOCTURNE)
 
 #include "net.h"
 #include "remote.h"
@@ -778,4 +778,4 @@ int git_smart_subtransport_http(git_smart_subtransport **out, git_transport *own
 	return -1;
 }
 
-#endif /* GIT_HTTP && !GIT_HTTPS_WINHTTP */
+#endif /* GIT_HTTP && !GIT_HTTPS_WINHTTP && !GIT_HTTPS_NOCTURNE */

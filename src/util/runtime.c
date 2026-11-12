@@ -80,6 +80,20 @@ GIT_INLINE(int) init_unlock(void)
 	return 0;
 }
 
+#elif defined(GIT_THREADS) && defined(GIT_NOCTURNE)
+
+static mtx_t init_mutex; /* zeroed: an unlocked plain mutex */
+
+GIT_INLINE(int) init_lock(void)
+{
+	return mtx_lock(&init_mutex) == thrd_success ? 0 : -1;
+}
+
+GIT_INLINE(int) init_unlock(void)
+{
+	return mtx_unlock(&init_mutex) == thrd_success ? 0 : -1;
+}
+
 #elif defined(GIT_THREADS) && defined(_POSIX_THREADS)
 
 /*

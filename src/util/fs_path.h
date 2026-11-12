@@ -98,7 +98,7 @@ size_t git_fs_path_dirlen(const char *path);
  */
 GIT_INLINE(int) git_fs_path_is_root(const char *name)
 {
-#ifdef GIT_WIN32
+#if defined(GIT_WIN32) || defined(GIT_NOCTURNE)
 	if (((name[0] >= 'A' && name[0] <= 'Z') || (name[0] >= 'a' && name[0] <= 'z')) &&
 	      name[1] == ':' &&
 	     (name[2] == '/' || name[2] == '\\') &&
@@ -144,6 +144,25 @@ GIT_INLINE(void) git_fs_path_mkposix(char *path)
 
 		path++;
 	}
+}
+#elif defined(GIT_NOCTURNE)
+
+/* Nocturne's paths: "C:\a\b", "\a\b" and "/a/b" are complete; '/' and '\' both end a name. */
+#define git_fs_path_is_absolute(p) \
+	((git__isalpha((p)[0]) && (p)[1] == ':' && ((p)[2] == '\\' || (p)[2] == '/')) || \
+	 (p)[0] == '/' || (p)[0] == '\\')
+
+#define git_fs_path_is_dirsep(p) \
+	((p) == '/' || (p) == '\\')
+
+/**
+ * Convert backslashes in path to forward slashes.
+ */
+GIT_INLINE(void) git_fs_path_mkposix(char *path)
+{
+	for (; *path; path++)
+		if (*path == '\\')
+			*path = '/';
 }
 #else
 #	define git_fs_path_mkposix(p) /* blank */
@@ -208,7 +227,9 @@ extern bool git_fs_path_isfile(const char *path);
  * Check if the given path points to an executable.
  * @return true or false
  */
+#ifndef GIT_NOCTURNE /* Nocturne has no search path for programs */
 extern bool git_fs_path_isexecutable(const char *path);
+#endif
 
 /**
  * Check if the given path points to a symbolic link.
@@ -506,6 +527,22 @@ struct git_fs_path_diriter
 
 #define GIT_FS_PATH_DIRITER_INIT { {0}, 0, GIT_STR_INIT, 0, INVALID_HANDLE_VALUE }
 
+#elif defined(GIT_NOCTURNE)
+
+struct git_fs_path_diriter
+{
+	git_str path;
+	size_t parent_len;
+
+	unsigned int flags;
+
+	struct n_entry *entries; /* the folder's entries when it was opened (n_folder_entries) */
+	size_t count;
+	size_t next;
+};
+
+#define GIT_FS_PATH_DIRITER_INIT { GIT_STR_INIT }
+
 #else
 
 struct git_fs_path_diriter
@@ -640,7 +677,17 @@ extern int git_fs_path_from_url_or_path(git_str *local_path_out, const char *url
  * Win32 "File Namespace" APIs ("\\?\") we need to protect from
  * paths that the normal Win32 APIs would not write.
  */
-#ifdef GIT_WIN32
+#if defined(GIT_NOCTURNE)
+/* A Nocturne name has no control characters, \ / : * ? " < > |, or space or period at its end. */
+# define GIT_FS_PATH_REJECT_FILESYSTEM_DEFAULTS \
+	(GIT_FS_PATH_REJECT_EMPTY_COMPONENT | \
+	 GIT_FS_PATH_REJECT_TRAVERSAL | \
+	 GIT_FS_PATH_REJECT_BACKSLASH | \
+	 GIT_FS_PATH_REJECT_TRAILING_DOT | \
+	 GIT_FS_PATH_REJECT_TRAILING_SPACE | \
+	 GIT_FS_PATH_REJECT_TRAILING_COLON | \
+	 GIT_FS_PATH_REJECT_NT_CHARS)
+#elif defined(GIT_WIN32)
 # define GIT_FS_PATH_REJECT_FILESYSTEM_DEFAULTS \
 	(GIT_FS_PATH_REJECT_EMPTY_COMPONENT | \
 	 GIT_FS_PATH_REJECT_TRAVERSAL | \
@@ -818,6 +865,8 @@ int git_fs_path_owner_is_current_user(bool *out, const char *path);
  * Search the current PATH for the given executable, returning the full
  * path if it is found.
  */
+#ifndef GIT_NOCTURNE
 int git_fs_path_find_executable(git_str *fullpath, const char *executable);
+#endif
 
 #endif

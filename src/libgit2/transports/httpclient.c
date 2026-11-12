@@ -7,7 +7,8 @@
 
 #include "common.h"
 
-#ifdef GIT_HTTP
+/* Nocturne's requests go through the system's HTTP client (nocturne_http.c). */
+#if defined(GIT_HTTP) && !defined(GIT_HTTPS_NOCTURNE)
 
 #include "git2.h"
 
@@ -1638,4 +1639,4 @@ void git_http_client_free(git_http_client *client)
 	git__free(client);
 }
 
-#endif /* GIT_HTTP */
+#endif /* GIT_HTTP && !GIT_HTTPS_NOCTURNE */

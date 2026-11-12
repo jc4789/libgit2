@@ -8,7 +8,7 @@
 #include "pool.h"
 
 #include "posix.h"
-#ifndef GIT_WIN32
+#if !defined(GIT_WIN32) && !defined(GIT_NOCTURNE)
 #include <unistd.h>
 #endif
 

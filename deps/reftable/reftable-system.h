@@ -8,23 +8,24 @@
  * header is expected to be changed by the individual project.
  */
 
+#include "fs_path.h"
 #include "map.h"
 #include "posix.h"
 #include "util.h"
 #include <zlib.h>
 
 /*
- * We only need to redefine on Windows as we expect stat(3p) et al to be
- * available on Unix platforms. Furthermore, we only need to redefine fstat(3p)
- * because we already redefine stat(3p) "win32-compat.h".
+ * The library reaches files through libgit2's p_ layer (posix.h), which each
+ * platform implements, and waits with reftable_sleep_ms.
  */
-#ifdef GIT_WIN32
-#  define fstat(fd, st) p_fstat(fd, st)
+#ifdef GIT_NOCTURNE
+GIT_INLINE(void) reftable_sleep_ms(int ms)
+{
+	n_sleep_until(n_clock_monotonic() + (uint64_t)ms * N_NS_PER_MS);
+}
+#else
+#  define reftable_sleep_ms(ms) p_poll(NULL, 0, ms)
 #endif
-
-#define fsync(fd) p_fsync(fd)
-
-#define poll(fds, fds_len, timeout) p_poll(fds, fds_len, timeout)
 
 #define REFTABLE_ALLOW_BANNED_ALLOCATORS
 

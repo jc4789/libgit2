@@ -136,7 +136,7 @@ int reftable_block_source_from_file(struct reftable_block_source *bs,
 	struct stat st;
 	int fd, err;
 
-	fd = open(name, O_RDONLY);
+	fd = p_open(name, O_RDONLY);
 	if (fd < 0) {
 		if (errno == ENOENT)
 			return REFTABLE_NOT_EXIST_ERROR;
@@ -144,7 +144,7 @@ int reftable_block_source_from_file(struct reftable_block_source *bs,
 		goto out;
 	}
 
-	if (fstat(fd, &st) < 0) {
+	if (p_fstat(fd, &st) < 0) {
 		err = REFTABLE_IO_ERROR;
 		goto out;
 	}
@@ -167,7 +167,7 @@ int reftable_block_source_from_file(struct reftable_block_source *bs,
 
 out:
 	if (fd >= 0)
-		close(fd);
+		p_close(fd);
 	if (err < 0)
 		reftable_free(p);
 	return err;

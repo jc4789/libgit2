@@ -45,7 +45,7 @@ int tmpfile_close(struct reftable_tmpfile *t)
 
 	if (t->fd < 0)
 		return 0;
-	ret = close(t->fd);
+	ret = p_close(t->fd);
 	t->fd = -1;
 
 	if (ret < 0)
@@ -61,7 +61,7 @@ int tmpfile_delete(struct reftable_tmpfile *t)
 		return 0;
 
 	tmpfile_close(t);
-	if ((ret = unlink(t->path)) < 0)
+	if ((ret = p_unlink(t->path)) < 0)
 		return REFTABLE_IO_ERROR;
 
 	reftable_free((char *) t->path);
@@ -138,7 +138,7 @@ int flock_acquire(struct reftable_flock *l, const char *target_path,
 		else
 			n++;
 
-		p_poll(NULL, 0, (int) wait_ms);
+		reftable_sleep_ms((int) wait_ms);
 	}
 
 	l->priv = flock;

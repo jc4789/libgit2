@@ -31,7 +31,11 @@ GIT_BEGIN_DECL
  * NOTE: These types should match those that are returned by our internal
  * stat() functions, for all platforms.
  */
+#if defined(__nocturne__)
+#include <stdint.h>
+#else
 #include <sys/types.h>
+#endif
 #ifdef __amigaos4__
 #include <stdint.h>
 #endif

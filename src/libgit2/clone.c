@@ -464,7 +464,8 @@ cleanup:
 
 static bool can_link(const char *src, const char *dst, int link)
 {
-#ifdef GIT_WIN32
+	/* Neither Windows nor Nocturne (whose C: has no links) links the objects. */
+#if defined(GIT_WIN32) || defined(GIT_NOCTURNE)
 	GIT_UNUSED(src);
 	GIT_UNUSED(dst);
 	GIT_UNUSED(link);

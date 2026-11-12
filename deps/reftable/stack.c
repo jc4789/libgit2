@@ -35,7 +35,7 @@ static ssize_t reftable_write_data(int fd, const void *data, size_t size)
 	const char *p = data;
 
 	while (total_written < size) {
-		ssize_t bytes_written = write(fd, p, size - total_written);
+		ssize_t bytes_written = p_write(fd, p, size - total_written);
 		if (bytes_written < 0 && (errno == EAGAIN || errno == EINTR))
 			continue;
 		if (bytes_written < 0)
@@ -62,22 +62,22 @@ static ssize_t fd_writer_write(void *arg, const void *data, size_t sz)
 static int fd_writer_flush(void *arg)
 {
 	struct fd_writer *writer = arg;
-	return fsync(writer->fd);
+	return p_fsync(writer->fd);
 }
 
 static int fd_read_lines(int fd, char ***namesp)
 {
 	char *buf = NULL;
 	int err = 0;
-	off_t size;
+	off64_t size;
 
-	size = lseek(fd, 0, SEEK_END);
+	size = p_lseek(fd, 0, SEEK_END);
 	if (size < 0) {
 		err = REFTABLE_IO_ERROR;
 		goto done;
 	}
 
-	err = lseek(fd, 0, SEEK_SET);
+	err = p_lseek(fd, 0, SEEK_SET);
 	if (err < 0) {
 		err = REFTABLE_IO_ERROR;
 		goto done;
@@ -89,8 +89,8 @@ static int fd_read_lines(int fd, char ***namesp)
 		goto done;
 	}
 
-	for (off_t total_read = 0; total_read < size; ) {
-		ssize_t bytes_read = read(fd, buf + total_read, size - total_read);
+	for (off64_t total_read = 0; total_read < size; ) {
+		ssize_t bytes_read = p_read(fd, buf + total_read, size - total_read);
 		if (bytes_read < 0 && (errno == EAGAIN || errno == EINTR))
 			continue;
 		if (bytes_read < 0 || !bytes_read) {
@@ -110,7 +110,7 @@ done:
 
 int read_lines(const char *filename, char ***namesp)
 {
-	int fd = open(filename, O_RDONLY);
+	int fd = p_open(filename, O_RDONLY);
 	int err = 0;
 	if (fd < 0) {
 		if (errno == ENOENT) {
@@ -123,7 +123,7 @@ int read_lines(const char *filename, char ***namesp)
 		return REFTABLE_IO_ERROR;
 	}
 	err = fd_read_lines(fd, namesp);
-	close(fd);
+	p_close(fd);
 	return err;
 }
 
@@ -193,7 +193,7 @@ void reftable_stack_destroy(struct reftable_stack *st)
 
 			if (try_unlinking && filename.len) {
 				/* On Windows, can only unlink after closing. */
-				unlink(filename.buf);
+				p_unlink(filename.buf);
 			}
 		}
 
@@ -203,7 +203,7 @@ void reftable_stack_destroy(struct reftable_stack *st)
 	}
 
 	if (st->list_fd >= 0) {
-		close(st->list_fd);
+		p_close(st->list_fd);
 		st->list_fd = -1;
 	}
 
@@ -331,7 +331,7 @@ static int reftable_stack_reload_once(struct reftable_stack *st,
 				goto done;
 
 			reftable_table_decref(cur[i]);
-			unlink(table_path.buf);
+			p_unlink(table_path.buf);
 		}
 	}
 
@@ -388,7 +388,7 @@ static int reftable_stack_reload_maybe_reuse(struct reftable_stack *st,
 		if (tries > 3 && now >= deadline)
 			goto out;
 
-		fd = open(st->list_file, O_RDONLY);
+		fd = p_open(st->list_file, O_RDONLY);
 		if (fd < 0) {
 			if (errno != ENOENT) {
 				err = REFTABLE_IO_ERROR;
@@ -430,11 +430,11 @@ static int reftable_stack_reload_maybe_reuse(struct reftable_stack *st,
 		names = NULL;
 		free_names(names_after);
 		names_after = NULL;
-		close(fd);
+		p_close(fd);
 		fd = -1;
 
 		delay = delay + (delay * reftable_rand()) / UINT32_MAX + 1;
-		poll(NULL, 0, delay);
+		reftable_sleep_ms(delay);
 	}
 
 out:
@@ -444,7 +444,7 @@ out:
 	 * latter when the former is negative.
 	 */
 	if (st->list_fd >= 0) {
-		close(st->list_fd);
+		p_close(st->list_fd);
 		st->list_fd = -1;
 	}
 
@@ -484,14 +484,14 @@ out:
 	 * By keeping the file descriptor open the inode number cannot be
 	 * recycled, mitigating the race.
 	 */
-	if (!err && fd >= 0 && !fstat(fd, &st->list_st) &&
+	if (!err && fd >= 0 && !p_fstat(fd, &st->list_st) &&
 	    st->list_st.st_dev && st->list_st.st_ino) {
 		st->list_fd = fd;
 		fd = -1;
 	}
 
 	if (fd >= 0)
-		close(fd);
+		p_close(fd);
 	free_names(names);
 	free_names(names_after);
 
@@ -580,7 +580,7 @@ static int stack_uptodate(struct reftable_stack *st, int skip_if_locked)
 	if (st->list_fd >= 0) {
 		struct stat list_st;
 
-		if (stat(st->list_file, &list_st) < 0) {
+		if (p_stat(st->list_file, &list_st) < 0) {
 			/*
 			 * It's fine for "tables.list" to not exist. In that
 			 * case, we have to refresh when the loaded stack has
@@ -659,7 +659,7 @@ static void reftable_addition_close(struct reftable_addition *add)
 
 	for (i = 0; i < add->new_tables_len; i++) {
 		if (!stack_filename(&nm, add->stack, add->new_tables[i]))
-			unlink(nm.buf);
+			p_unlink(nm.buf);
 		reftable_free(add->new_tables[i]);
 		add->new_tables[i] = NULL;
 	}
@@ -693,7 +693,7 @@ static int reftable_stack_init_addition(struct reftable_addition *add,
 	add->locked = 1;
 
 	if (add->opts.default_permissions) {
-		if (chmod(add->stack->list_lock.path,
+		if (p_chmod(add->stack->list_lock.path,
 			  add->opts.default_permissions) < 0) {
 			err = REFTABLE_IO_ERROR;
 			goto done;
@@ -800,7 +800,7 @@ int reftable_addition_commit(struct reftable_addition *add)
 		goto done;
 	}
 
-	err = fsync(add->stack->list_lock.fd);
+	err = p_fsync(add->stack->list_lock.fd);
 	if (err < 0) {
 		err = REFTABLE_IO_ERROR;
 		goto done;
@@ -899,7 +899,7 @@ int reftable_addition_add(struct reftable_addition *add,
 	if (err < 0)
 		goto done;
 	if (add->opts.default_permissions) {
-		if (chmod(tab_file.path,
+		if (p_chmod(tab_file.path,
 			  add->opts.default_permissions)) {
 			err = REFTABLE_IO_ERROR;
 			goto done;
@@ -1111,7 +1111,7 @@ static int stack_compact_locked(struct reftable_stack *st,
 		goto done;
 
 	if (opts->default_permissions &&
-	    chmod(tab_file.path, opts->default_permissions) < 0) {
+	    p_chmod(tab_file.path, opts->default_permissions) < 0) {
 		err = REFTABLE_IO_ERROR;
 		goto done;
 	}
@@ -1308,7 +1308,7 @@ static int stack_compact_range(struct reftable_stack *st,
 		goto done;
 
 	if (opts->default_permissions) {
-		if (chmod(tables_list_lock.path,
+		if (p_chmod(tables_list_lock.path,
 			  opts->default_permissions) < 0) {
 			err = REFTABLE_IO_ERROR;
 			goto done;
@@ -1333,14 +1333,14 @@ static int stack_compact_range(struct reftable_stack *st,
 		ssize_t new_offset = -1;
 		int fd;
 
-		fd = open(st->list_file, O_RDONLY);
+		fd = p_open(st->list_file, O_RDONLY);
 		if (fd < 0) {
 			err = REFTABLE_IO_ERROR;
 			goto done;
 		}
 
 		err = fd_read_lines(fd, &names);
-		close(fd);
+		p_close(fd);
 		if (err < 0)
 			goto done;
 
@@ -1467,21 +1467,21 @@ static int stack_compact_range(struct reftable_stack *st,
 				  tables_list_buf.buf, tables_list_buf.len);
 	if (err < 0) {
 		err = REFTABLE_IO_ERROR;
-		unlink(new_table_path.buf);
+		p_unlink(new_table_path.buf);
 		goto done;
 	}
 
-	err = fsync(tables_list_lock.fd);
+	err = p_fsync(tables_list_lock.fd);
 	if (err < 0) {
 		err = REFTABLE_IO_ERROR;
-		unlink(new_table_path.buf);
+		p_unlink(new_table_path.buf);
 		goto done;
 	}
 
 	err = flock_commit(&tables_list_lock);
 	if (err < 0) {
 		err = REFTABLE_IO_ERROR;
-		unlink(new_table_path.buf);
+		p_unlink(new_table_path.buf);
 		goto done;
 	}
 
@@ -1507,7 +1507,7 @@ static int stack_compact_range(struct reftable_stack *st,
 		if (err)
 			continue;
 
-		unlink(table_name.buf);
+		p_unlink(table_name.buf);
 	}
 
 done:
@@ -1809,7 +1809,7 @@ static void remove_maybe_stale_table(struct reftable_stack *st, uint64_t max,
 	reftable_table_decref(table);
 
 	if (update_idx <= max) {
-		unlink(table_path.buf);
+		p_unlink(table_path.buf);
 	}
 done:
 	reftable_buf_release(&table_path);
@@ -1819,27 +1819,32 @@ static int reftable_stack_clean_locked(struct reftable_stack *st)
 {
 	uint64_t max = reftable_merged_table_max_update_index(
 		reftable_stack_merged_table(st));
-	DIR *dir = opendir(st->reftable_dir);
-	struct dirent *d = NULL;
-	if (!dir) {
-		return REFTABLE_IO_ERROR;
-	}
+	git_fs_path_diriter dir = GIT_FS_PATH_DIRITER_INIT;
+	const char *name;
+	size_t name_len;
+	int error;
 
-	while ((d = readdir(dir))) {
+	if (git_fs_path_diriter_init(&dir, st->reftable_dir, 0) < 0)
+		return REFTABLE_IO_ERROR;
+
+	while ((error = git_fs_path_diriter_next(&dir)) == 0) {
 		int found = 0;
-		if (!is_table_name(d->d_name))
+
+		if ((error = git_fs_path_diriter_filename(&name, &name_len, &dir)) < 0)
+			break;
+		if (!is_table_name(name))
 			continue;
 
 		for (size_t i = 0; !found && i < st->tables_len; i++)
-			found = !strcmp(reftable_table_name(st->tables[i]), d->d_name);
+			found = !strcmp(reftable_table_name(st->tables[i]), name);
 		if (found)
 			continue;
 
-		remove_maybe_stale_table(st, max, d->d_name);
+		remove_maybe_stale_table(st, max, name);
 	}
 
-	closedir(dir);
-	return 0;
+	git_fs_path_diriter_free(&dir);
+	return error == GIT_ITEROVER ? 0 : REFTABLE_IO_ERROR;
 }
 
 int reftable_stack_clean(struct reftable_stack *st)

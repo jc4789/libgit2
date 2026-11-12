@@ -104,6 +104,29 @@ int git_tlsdata_dispose(git_tlsdata_key key)
 	return 0;
 }
 
+#elif defined(GIT_NOCTURNE)
+
+int git_tlsdata_init(git_tlsdata_key *key, void (GIT_SYSTEM_CALL *destroy_fn)(void *))
+{
+	return tss_create(key, destroy_fn) == thrd_success ? 0 : -1;
+}
+
+int git_tlsdata_set(git_tlsdata_key key, void *value)
+{
+	return tss_set(key, value) == thrd_success ? 0 : -1;
+}
+
+void *git_tlsdata_get(git_tlsdata_key key)
+{
+	return tss_get(key);
+}
+
+int git_tlsdata_dispose(git_tlsdata_key key)
+{
+	tss_delete(key);
+	return 0;
+}
+
 #elif defined(_POSIX_THREADS)
 
 int git_tlsdata_init(git_tlsdata_key *key, void (GIT_SYSTEM_CALL *destroy_fn)(void *))

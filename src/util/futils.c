@@ -109,7 +109,7 @@ int git_futils_truncate(const char *path, int mode)
 	if (fd < 0)
 		return git_fs_path_set_error(errno, path, "open");
 
-	close(fd);
+	p_close(fd);
 	return 0;
 }
 
@@ -1202,6 +1202,38 @@ void git_futils_filestamp_set_from_stat(
 	}
 }
 
+#ifdef GIT_NOCTURNE
+
+/*
+ * A folder has no handle to save. Saving a document that this handle has not
+ * written waits for the records before it (its creation, its renames) to reach
+ * the medium (nocturne.h): when this returns, path names it there.
+ */
+int git_futils_fsync_parent(const char *path)
+{
+	n_handle document;
+	n_result result;
+
+	if ((document = n_document_open(path, N_DOCUMENT_EDIT)) < 0) {
+		git_nocturne_failed(document);
+		git_error_set(GIT_ERROR_OS, "failed to open '%s' to save its name", path);
+		return -1;
+	}
+
+	result = n_document_commit(document, N_COMMIT_WAIT);
+	n_handle_close(document);
+
+	if (result < 0) {
+		git_nocturne_failed(result);
+		git_error_set(GIT_ERROR_OS, "failed to save the name of '%s'", path);
+		return -1;
+	}
+
+	return 0;
+}
+
+#else
+
 int git_futils_fsync_dir(const char *path)
 {
 #ifdef GIT_WIN32
@@ -1235,3 +1267,5 @@ int git_futils_fsync_parent(const char *path)
 	git__free(parent);
 	return error;
 }
+
+#endif /* GIT_NOCTURNE */

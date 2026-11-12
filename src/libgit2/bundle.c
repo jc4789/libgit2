@@ -41,7 +41,7 @@ static int source_seek_fd(void *payload, size_t offset)
 {
 	git_bundle_parser *parser = payload;
 
-	if (p_lseek(parser->fd, (off_t)offset, SEEK_SET) < 0) {
+	if (p_lseek(parser->fd, (off64_t)offset, SEEK_SET) < 0) {
 		git_error_set(GIT_ERROR_OS, "failed to seek in bundle");
 		return -1;
 	}

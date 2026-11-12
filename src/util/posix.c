@@ -13,7 +13,7 @@
 
 size_t p_fsync__cnt = 0;
 
-#ifndef GIT_WIN32
+#if !defined(GIT_WIN32) && !defined(GIT_NOCTURNE)
 
 #ifdef NO_ADDRINFO
 
@@ -163,7 +163,10 @@ int p_rename(const char *from, const char *to)
 	return -1;
 }
 
-#endif /* GIT_WIN32 */
+#endif /* !GIT_WIN32 && !GIT_NOCTURNE */
+
+/* nocturne/posix.c reads and writes documents itself. */
+#ifndef GIT_NOCTURNE
 
 ssize_t p_read(git_file fd, void *buf, size_t cnt)
 {
@@ -223,6 +226,8 @@ int p_write(git_file fd, const void *buf, size_t cnt)
 	}
 	return 0;
 }
+
+#endif /* !GIT_NOCTURNE */
 
 #ifdef NO_MMAP
 
@@ -351,6 +356,10 @@ int p_poll(struct pollfd *fds, unsigned int nfds, int timeout_ms)
 done:
 	return ret;
 }
+
+#elif defined(GIT_NOCTURNE)
+
+/* Nothing polls: streams/socket.c waits in the TCP calls, with their deadlines. */
 
 #else
 # error no poll compatible implementation

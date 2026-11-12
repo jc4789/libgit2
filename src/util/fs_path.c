@@ -16,7 +16,7 @@
 #include "win32/w32_util.h"
 #include "win32/version.h"
 #include <aclapi.h>
-#else
+#elif !defined(GIT_NOCTURNE)
 #include <dirent.h>
 #endif
 #include <stdio.h>
@@ -148,7 +148,11 @@ Exit:
  */
 static int win32_prefix_length(const char *path, int len)
 {
-#ifndef GIT_WIN32
+#if defined(GIT_NOCTURNE)
+	/* 'C:/.git' gives 'C:/', as '/.git' gives '/' */
+	if (dos_drive_prefix_length(path) == len)
+		return len;
+#elif !defined(GIT_WIN32)
 	GIT_UNUSED(path);
 	GIT_UNUSED(len);
 #else
@@ -300,6 +304,9 @@ int git_fs_path_root(const char *path)
 			offset++;
 	}
 
+	if (path[offset] == '\\')
+		return offset;
+#elif defined(GIT_NOCTURNE)
 	if (path[offset] == '\\')
 		return offset;
 #endif
@@ -512,7 +519,7 @@ int git_fs_path_fromurl(git_str *local_path_out, const char *file_url)
 		file_url[offset] == '\0' || file_url[offset] == '/')
 		return error_invalid_local_file_uri(file_url);
 
-#ifndef GIT_WIN32
+#if !defined(GIT_WIN32) && !defined(GIT_NOCTURNE)
 	offset--;	/* A *nix absolute path starts with a forward slash */
 #endif
 
@@ -611,7 +618,11 @@ bool git_fs_path_isfile(const char *path)
 	return S_ISREG(st.st_mode) != 0;
 }
 
-#ifdef GIT_WIN32
+#if defined(GIT_NOCTURNE)
+
+/* Nocturne starts a program by its document, and has no search path: nothing here finds one. */
+
+#elif defined(GIT_WIN32)
 
 bool git_fs_path_isexecutable(const char *path)
 {
@@ -1156,6 +1167,56 @@ typedef char path_dirent_data[sizeof(struct dirent) + FILENAME_MAX + 1];
 typedef struct dirent path_dirent_data;
 #endif
 
+#ifdef GIT_NOCTURNE
+
+int git_fs_path_direach(
+	git_str *path,
+	uint32_t flags,
+	int (*fn)(void *, git_str *),
+	void *arg)
+{
+	struct n_entry *entries = NULL;
+	n_result count, i;
+	ssize_t wd_len;
+	int error = 0;
+
+	GIT_UNUSED(flags);
+
+	if (git_fs_path_to_dir(path) < 0)
+		return -1;
+
+	wd_len = git_str_len(path);
+
+	if ((count = n_folder_entries(path->ptr, &entries)) < 0) {
+		git_nocturne_failed(count);
+		git_error_set(GIT_ERROR_OS, "failed to open directory '%s'", path->ptr);
+		return count == -N_ERR_NOT_FOUND ? GIT_ENOTFOUND : -1;
+	}
+
+	for (i = 0; i < count; i++) {
+		if ((error = git_str_puts(path, entries[i].name)) < 0)
+			break;
+
+		git_error_clear();
+		error = fn(arg, path);
+
+		git_str_truncate(path, wd_len); /* restore path */
+
+		/* Only set our own error if the callback did not set one already */
+		if (error != 0) {
+			if (!git_error_last())
+				ensure_error_set(error);
+
+			break;
+		}
+	}
+
+	free(entries);
+	return error;
+}
+
+#else
+
 int git_fs_path_direach(
 	git_str *path,
 	uint32_t flags,
@@ -1228,6 +1289,8 @@ int git_fs_path_direach(
 
 	return error;
 }
+
+#endif /* GIT_NOCTURNE */
 
 #if defined(GIT_WIN32) && !defined(__MINGW32__)
 
@@ -1395,6 +1458,135 @@ void git_fs_path_diriter_free(git_fs_path_diriter *diriter)
 		FindClose(diriter->handle);
 		diriter->handle = INVALID_HANDLE_VALUE;
 	}
+}
+
+#elif defined(GIT_NOCTURNE)
+
+int git_fs_path_diriter_init(
+	git_fs_path_diriter *diriter,
+	const char *path,
+	unsigned int flags)
+{
+	n_result count;
+
+	GIT_ASSERT_ARG(diriter);
+	GIT_ASSERT_ARG(path);
+
+	memset(diriter, 0, sizeof(git_fs_path_diriter));
+
+	if (git_str_puts(&diriter->path, path) < 0)
+		return -1;
+
+	path_trim_slashes(&diriter->path);
+
+	if (diriter->path.size == 0) {
+		git_error_set(GIT_ERROR_FILESYSTEM, "could not open directory '%s'", path);
+		return -1;
+	}
+
+	if ((count = n_folder_entries(diriter->path.ptr, &diriter->entries)) < 0) {
+		git_str_dispose(&diriter->path);
+		git_nocturne_failed(count);
+		git_error_set(GIT_ERROR_OS, "failed to open directory '%s'", path);
+		return -1;
+	}
+
+	diriter->count = (size_t)count;
+	diriter->parent_len = diriter->path.size;
+	diriter->flags = flags;
+
+	return 0;
+}
+
+/* A folder lists no "." or "..": GIT_FS_PATH_DIR_INCLUDE_DOT_AND_DOTDOT has nothing to add. */
+int git_fs_path_diriter_next(git_fs_path_diriter *diriter)
+{
+	const char *filename;
+
+	GIT_ASSERT_ARG(diriter);
+
+	if (diriter->next == diriter->count)
+		return GIT_ITEROVER;
+
+	filename = diriter->entries[diriter->next++].name;
+
+	git_str_truncate(&diriter->path, diriter->parent_len);
+
+	if (diriter->parent_len > 0 &&
+		diriter->path.ptr[diriter->parent_len-1] != '/')
+		git_str_putc(&diriter->path, '/');
+
+	git_str_puts(&diriter->path, filename);
+
+	if (git_str_oom(&diriter->path))
+		return -1;
+
+	return 0;
+}
+
+int git_fs_path_diriter_filename(
+	const char **out,
+	size_t *out_len,
+	git_fs_path_diriter *diriter)
+{
+	GIT_ASSERT_ARG(out);
+	GIT_ASSERT_ARG(out_len);
+	GIT_ASSERT_ARG(diriter);
+	GIT_ASSERT(diriter->path.size > diriter->parent_len);
+
+	*out = &diriter->path.ptr[diriter->parent_len+1];
+	*out_len = diriter->path.size - diriter->parent_len - 1;
+	return 0;
+}
+
+int git_fs_path_diriter_fullpath(
+	const char **out,
+	size_t *out_len,
+	git_fs_path_diriter *diriter)
+{
+	GIT_ASSERT_ARG(out);
+	GIT_ASSERT_ARG(out_len);
+	GIT_ASSERT_ARG(diriter);
+
+	*out = diriter->path.ptr;
+	*out_len = diriter->path.size;
+	return 0;
+}
+
+/* The entry as the folder listed it: no call of its own. */
+int git_fs_path_diriter_stat(struct stat *out, git_fs_path_diriter *diriter)
+{
+	const struct n_entry *entry;
+
+	GIT_ASSERT_ARG(out);
+	GIT_ASSERT_ARG(diriter);
+	GIT_ASSERT(diriter->next > 0);
+
+	entry = &diriter->entries[diriter->next - 1];
+	memset(out, 0, sizeof(*out));
+	out->st_dev = 1;
+	out->st_ino = entry->id;
+	out->st_mode = entry->kind == N_KIND_FOLDER ? (S_IFDIR | 0755) : (S_IFREG | 0644);
+	out->st_nlink = 1;
+	out->st_uid = entry->owner;
+	out->st_size = (int64_t)entry->size;
+	out->st_mtim.tv_sec = entry->modified;
+	out->st_mtim.tv_nsec = entry->modified_ns;
+	out->st_atim = out->st_mtim;
+	out->st_ctim = out->st_mtim;
+	return 0;
+}
+
+void git_fs_path_diriter_free(git_fs_path_diriter *diriter)
+{
+	if (diriter == NULL)
+		return;
+
+	free(diriter->entries);
+	diriter->entries = NULL;
+	diriter->count = diriter->next = 0;
+
+	git_str_dispose(&diriter->path);
 }
 
 #else
@@ -1993,6 +2185,42 @@ done:
 	return error;
 }
 
+#elif defined(GIT_NOCTURNE)
+
+/* A name belongs to a user (0: the system); there is no sudo. */
+int git_fs_path_owner_is(
+	bool *out,
+	const char *path,
+	git_fs_path_owner_t owner_type)
+{
+	struct n_identity self;
+	struct stat st;
+	n_result result;
+
+	if (mock_owner) {
+		*out = ((mock_owner & owner_type) != 0);
+		return 0;
+	}
+
+	if ((result = n_identity_self(&self)) < 0) {
+		git_nocturne_failed(result);
+		git_error_set(GIT_ERROR_OS, "could not read this program's identity");
+		return -1;
+	}
+
+	if (p_lstat(path, &st) != 0) {
+		if (errno == ENOENT)
+			return GIT_ENOTFOUND;
+
+		git_error_set(GIT_ERROR_OS, "could not stat '%s'", path);
+		return -1;
+	}
+
+	*out = ((owner_type & GIT_FS_PATH_OWNER_CURRENT_USER) != 0 && st.st_uid == self.user) ||
+	       ((owner_type & GIT_FS_PATH_OWNER_ADMINISTRATOR) != 0 && st.st_uid == 0);
+	return 0;
+}
+
 #else
 
 static int sudo_uid_lookup(uid_t *out)
@@ -2071,7 +2299,11 @@ int git_fs_path_owner_is_system(bool *out, const char *path)
 	return git_fs_path_owner_is(out, path, GIT_FS_PATH_OWNER_ADMINISTRATOR);
 }
 
-#ifdef GIT_WIN32
+#if defined(GIT_NOCTURNE)
+
+/* (git_fs_path_isexecutable) */
+
+#elif defined(GIT_WIN32)
 
 static int find_executable(git_str *fullpath, const char *executable)
 {
@@ -2143,6 +2375,8 @@ static int find_executable(git_str *fullpath, const char *executable)
 
 #endif
 
+#ifndef GIT_NOCTURNE
+
 int git_fs_path_find_executable(git_str *fullpath, const char *executable)
 {
 	/* For qualified paths we do not look in PATH */
@@ -2155,3 +2389,5 @@ int git_fs_path_find_executable(git_str *fullpath, const char *executable)
 
 	return find_executable(fullpath, executable);
 }
+
+#endif /* !GIT_NOCTURNE */
