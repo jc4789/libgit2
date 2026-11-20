@@ -70,7 +70,7 @@ int p_mmap(git_map *out, size_t len, int prot, int flags, int fd, off64_t offset
 		if (r < 0)
 			goto failed;
 	} else {
-		if ((r = n_memory_reserve(bytes, N_MEMORY_READ_WRITE, &pages)) < 0)
+		if ((r = n_memory_reserve(bytes, 0, N_MEMORY_READ_WRITE, 0, &pages)) < 0)
 			goto failed;
 		while (done < len) {
 			r = n_document_read_at(handle, (uint64_t)offset + done, (char *)pages + skip + done, len - done);
