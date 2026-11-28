@@ -1215,13 +1215,13 @@ int git_futils_fsync_parent(const char *path)
 	n_handle document;
 	n_result result;
 
-	if ((document = n_document_open(path, N_DOCUMENT_EDIT)) < 0) {
+	if ((document = n_document_open(path, KABI_DOCUMENT_EDIT)) < 0) {
 		git_nocturne_failed(document);
 		git_error_set(GIT_ERROR_OS, "failed to open '%s' to save its name", path);
 		return -1;
 	}
 
-	result = n_document_commit(document, N_COMMIT_WAIT);
+	result = n_document_commit(document, KABI_COMMIT_WAIT);
 	n_handle_close(document);
 
 	if (result < 0) {

@@ -21,7 +21,7 @@
 #ifdef GIT_NOCTURNE
 GIT_INLINE(void) reftable_sleep_ms(int ms)
 {
-	n_sleep_until(n_clock_monotonic() + (uint64_t)ms * N_NS_PER_MS);
+	n_sleep_until(n_clock_monotonic() + (uint64_t)ms * KABI_NS_PER_MS);
 }
 #else
 #  define reftable_sleep_ms(ms) p_poll(NULL, 0, ms)

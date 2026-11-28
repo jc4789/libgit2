@@ -49,14 +49,14 @@ int git_socket_stream__timeout = 0;
 static uint64_t deadline_after(int timeout_ms)
 {
 	if (timeout_ms <= 0)
-		return N_CLOCK_NEVER;
+		return KABI_CLOCK_NEVER;
 
-	return n_clock_monotonic() + (uint64_t)timeout_ms * N_NS_PER_MS;
+	return n_clock_monotonic() + (uint64_t)timeout_ms * KABI_NS_PER_MS;
 }
 
 static int net_failed(const char *what, git_socket_stream *st, n_result result)
 {
-	if (result == -N_ERR_TIMEOUT) {
+	if (result == -KABI_ERR_TIMEOUT) {
 		git_error_set(GIT_ERROR_NET, "%s %s: timed out", what, st->host);
 		return GIT_TIMEOUT;
 	}

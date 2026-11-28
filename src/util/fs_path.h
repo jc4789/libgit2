@@ -537,7 +537,7 @@ struct git_fs_path_diriter
 
 	unsigned int flags;
 
-	struct n_entry *entries; /* the folder's entries when it was opened (n_folder_entries) */
+	struct kabi_entry *entries; /* the folder's entries when it was opened (n_folder_entries) */
 	size_t count;
 	size_t next;
 };

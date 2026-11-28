@@ -31,7 +31,7 @@ struct p_timeval {
 	long tv_usec;
 };
 
-/* An entry of C: as p_stat gives it (struct n_entry). */
+/* An entry of C: as p_stat gives it (struct kabi_entry). */
 struct p_stat {
 	dev_t st_dev;      /* 1: C: is the only drive */
 	ino_t st_ino;      /* the entry's id, which stays with it when it moves */
@@ -64,7 +64,7 @@ struct p_stat {
 #define S_ISLNK(m) (((m) & S_IFMT) == S_IFLNK)
 #define S_ISFIFO(m) (((m) & S_IFMT) == S_IFIFO)
 
-/* p_open's flags, mapped to N_DOCUMENT_* (posix.c). */
+/* p_open's flags, mapped to KABI_DOCUMENT_* (posix.c). */
 #define O_RDONLY  0x0000
 #define O_WRONLY  0x0001
 #define O_RDWR    0x0002

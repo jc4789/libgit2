@@ -57,7 +57,7 @@ extern char *p_realpath(const char *path, char *resolved);
 #define p_localtime_r(c, r) localtime_r(c, r)
 #define p_gmtime_r(c, r) gmtime_r(c, r)
 
-/* errno for a failed Nocturne call: its N_ERR_* code (errno.h names them). -1. */
+/* errno for a failed Nocturne call: its KABI_ERR_* code (errno.h names them). -1. */
 extern int git_nocturne_failed(n_result result);
 
 /* fd's document handle (-1, errno EBADF, for none), and whether p_open opened it only to read

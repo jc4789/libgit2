@@ -824,7 +824,7 @@ int git__online_cpus(void)
 		return (int)info.dwNumberOfProcessors;
 #elif defined(GIT_NOCTURNE)
 	/* The CPUs that run an app's threads. */
-	struct n_cpuinfo info = { 0 };
+	struct kabi_cpuinfo info = { 0 };
 
 	if (cpu_info(&info) >= 0 && info.scheduler_cpus > 0)
 		return info.scheduler_cpus > INT_MAX ? INT_MAX : (int)info.scheduler_cpus;

@@ -14,13 +14,13 @@
 
 int git__page_size(size_t *page_size)
 {
-	*page_size = N_PAGE_SIZE;
+	*page_size = KABI_PAGE_SIZE;
 	return 0;
 }
 
 int git__mmap_alignment(size_t *alignment)
 {
-	*alignment = N_PAGE_SIZE;
+	*alignment = KABI_PAGE_SIZE;
 	return 0;
 }
 
@@ -51,12 +51,12 @@ int p_mmap(git_map *out, size_t len, int prot, int flags, int fd, off64_t offset
 		return -1;
 	}
 
-	start = (uint64_t)offset & ~(N_PAGE_SIZE - 1);
+	start = (uint64_t)offset & ~(KABI_PAGE_SIZE - 1);
 	skip = (uint64_t)offset - start;
 	if (GIT_ADD_SIZET_OVERFLOW(&bytes, len, (size_t)skip) ||
-	    GIT_ADD_SIZET_OVERFLOW(&bytes, bytes, N_PAGE_SIZE - 1))
+	    GIT_ADD_SIZET_OVERFLOW(&bytes, bytes, KABI_PAGE_SIZE - 1))
 		return -1;
-	bytes &= ~(size_t)(N_PAGE_SIZE - 1);
+	bytes &= ~(size_t)(KABI_PAGE_SIZE - 1);
 
 	if (git_nocturne_reads_only(fd)) {
 		n_handle shared = n_document_map(handle, start, len + (size_t)skip);
@@ -65,12 +65,12 @@ int p_mmap(git_map *out, size_t len, int prot, int flags, int fd, off64_t offset
 			r = shared;
 			goto failed;
 		}
-		r = n_shared_map(shared, bytes, N_MEMORY_READ, &pages);
+		r = n_shared_map(shared, bytes, KABI_MEMORY_READ, &pages);
 		n_handle_close(shared); /* the mapping keeps the pages */
 		if (r < 0)
 			goto failed;
 	} else {
-		if ((r = n_memory_reserve(bytes, 0, N_MEMORY_READ_WRITE, 0, &pages)) < 0)
+		if ((r = n_memory_reserve(bytes, 0, KABI_MEMORY_READ_WRITE, 0, &pages)) < 0)
 			goto failed;
 		while (done < len) {
 			r = n_document_read_at(handle, (uint64_t)offset + done, (char *)pages + skip + done, len - done);
@@ -82,7 +82,7 @@ int p_mmap(git_map *out, size_t len, int prot, int flags, int fd, off64_t offset
 			n_memory_release(pages, bytes);
 			goto failed;
 		}
-		n_memory_protect(pages, bytes, N_MEMORY_READ);
+		n_memory_protect(pages, bytes, KABI_MEMORY_READ);
 	}
 
 	out->base = pages;

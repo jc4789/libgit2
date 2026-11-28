@@ -1176,7 +1176,7 @@ int git_fs_path_direach(
 	int (*fn)(void *, git_str *),
 	void *arg)
 {
-	struct n_entry *entries = NULL;
+	struct kabi_entry *entries = NULL;
 	n_result count, i;
 	ssize_t wd_len;
 	int error = 0;
@@ -1191,7 +1191,7 @@ int git_fs_path_direach(
 	if ((count = n_folder_entries(path->ptr, &entries)) < 0) {
 		git_nocturne_failed(count);
 		git_error_set(GIT_ERROR_OS, "failed to open directory '%s'", path->ptr);
-		return count == -N_ERR_NOT_FOUND ? GIT_ENOTFOUND : -1;
+		return count == -KABI_ERR_NOT_FOUND ? GIT_ENOTFOUND : -1;
 	}
 
 	for (i = 0; i < count; i++) {
@@ -1557,7 +1557,7 @@ int git_fs_path_diriter_fullpath(
 /* The entry as the folder listed it: no call of its own. */
 int git_fs_path_diriter_stat(struct stat *out, git_fs_path_diriter *diriter)
 {
-	const struct n_entry *entry;
+	const struct kabi_entry *entry;
 
 	GIT_ASSERT_ARG(out);
 	GIT_ASSERT_ARG(diriter);
@@ -1567,7 +1567,7 @@ int git_fs_path_diriter_stat(struct stat *out, git_fs_path_diriter *diriter)
 	memset(out, 0, sizeof(*out));
 	out->st_dev = 1;
 	out->st_ino = entry->id;
-	out->st_mode = entry->kind == N_KIND_FOLDER ? (S_IFDIR | 0755) : (S_IFREG | 0644);
+	out->st_mode = entry->kind == KABI_KIND_FOLDER ? (S_IFDIR | 0755) : (S_IFREG | 0644);
 	out->st_nlink = 1;
 	out->st_uid = entry->owner;
 	out->st_size = (int64_t)entry->size;
@@ -2194,7 +2194,7 @@ int git_fs_path_owner_is(
 	const char *path,
 	git_fs_path_owner_t owner_type)
 {
-	struct n_identity self;
+	struct kabi_identity self;
 	struct stat st;
 	n_result result;
 

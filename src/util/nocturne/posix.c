@@ -116,12 +116,12 @@ static int complete(const char *path, char out[GIT_PATH_MAX])
 	return r < 0 ? git_nocturne_failed(r) : 0;
 }
 
-static void entry_stat(const struct n_entry *entry, struct stat *st)
+static void entry_stat(const struct kabi_entry *entry, struct stat *st)
 {
 	memset(st, 0, sizeof(*st));
 	st->st_dev = 1;
 	st->st_ino = entry->id;
-	st->st_mode = entry->kind == N_KIND_FOLDER ? (S_IFDIR | 0755) : (S_IFREG | 0644);
+	st->st_mode = entry->kind == KABI_KIND_FOLDER ? (S_IFDIR | 0755) : (S_IFREG | 0644);
 	st->st_nlink = 1;
 	st->st_uid = entry->owner;
 	st->st_size = (int64_t)entry->size;
@@ -136,15 +136,15 @@ static n_handle open_document(const char *path, int flags)
 	n_handle handle;
 
 	if ((flags & O_CREAT) && (flags & O_EXCL))
-		return n_document_open(path, N_DOCUMENT_CREATE);
+		return n_document_open(path, KABI_DOCUMENT_CREATE);
 	if ((flags & O_ACCMODE) == O_RDONLY)
-		return n_document_open(path, N_DOCUMENT_READ);
+		return n_document_open(path, KABI_DOCUMENT_READ);
 
-	handle = n_document_open(path, N_DOCUMENT_EDIT);
-	if (handle == -N_ERR_NOT_FOUND && (flags & O_CREAT)) {
-		handle = n_document_open(path, N_DOCUMENT_CREATE);
-		if (handle == -N_ERR_EXISTS) /* another made it meanwhile */
-			handle = n_document_open(path, N_DOCUMENT_EDIT);
+	handle = n_document_open(path, KABI_DOCUMENT_EDIT);
+	if (handle == -KABI_ERR_NOT_FOUND && (flags & O_CREAT)) {
+		handle = n_document_open(path, KABI_DOCUMENT_CREATE);
+		if (handle == -KABI_ERR_EXISTS) /* another made it meanwhile */
+			handle = n_document_open(path, KABI_DOCUMENT_EDIT);
 	}
 	if (handle >= 0 && (flags & O_TRUNC)) {
 		n_result r = n_document_set_size(handle, 0);
@@ -260,7 +260,7 @@ ssize_t p_read(git_file fd, void *buf, size_t cnt)
 /* At the end of the document: the claim keeps another appender off the same end. */
 static int append(n_handle handle, const void *buf, size_t cnt, uint64_t *end)
 {
-	n_result r = n_document_claim(handle, N_CLAIM_EXCLUSIVE, true), size = 0;
+	n_result r = n_document_claim(handle, KABI_CLAIM_EXCLUSIVE, true), size = 0;
 	size_t done = 0;
 
 	if (r < 0)
@@ -277,7 +277,7 @@ static int append(n_handle handle, const void *buf, size_t cnt, uint64_t *end)
 	if (size < 0)
 		return git_nocturne_failed(size);
 	if (done < cnt)
-		return git_nocturne_failed(r < 0 ? r : -N_ERR_IO);
+		return git_nocturne_failed(r < 0 ? r : -KABI_ERR_IO);
 	*end = (uint64_t)size + done;
 	return 0;
 }
@@ -338,7 +338,7 @@ off64_t p_lseek(git_file fd, off64_t offset, int whence)
 int p_fstat(git_file fd, struct stat *buf)
 {
 	struct open_file file;
-	struct n_entry entry;
+	struct kabi_entry entry;
 	n_result r;
 
 	if (file_get(fd, &file) < 0)
@@ -352,7 +352,7 @@ int p_fstat(git_file fd, struct stat *buf)
 int p_stat(const char *path, struct stat *buf)
 {
 	char full[GIT_PATH_MAX];
-	struct n_entry entry;
+	struct kabi_entry entry;
 	n_result r;
 
 	if (complete(path, full) < 0)
@@ -392,7 +392,7 @@ int p_fsync(git_file fd)
 	p_fsync__cnt++;
 	if (file_get(fd, &file) < 0)
 		return -1;
-	r = n_document_commit(file.handle, N_COMMIT_WAIT);
+	r = n_document_commit(file.handle, KABI_COMMIT_WAIT);
 	return r < 0 ? git_nocturne_failed(r) : 0;
 }
 
@@ -429,10 +429,10 @@ int p_rename(const char *from, const char *to)
 	return r < 0 ? git_nocturne_failed(r) : 0;
 }
 
-/* entry is kind (N_KIND_*), or errno says why not: 0 or -1. */
+/* entry is kind (KABI_KIND_*), or errno says why not: 0 or -1. */
 static int entry_is(const char *full, uint32_t kind, int other)
 {
-	struct n_entry entry;
+	struct kabi_entry entry;
 	n_result r = n_entry_info(full, &entry);
 
 	if (r < 0)
@@ -449,7 +449,7 @@ int p_unlink(const char *path)
 	char full[GIT_PATH_MAX];
 	n_result r;
 
-	if (complete(path, full) < 0 || entry_is(full, N_KIND_DOCUMENT, EISDIR) < 0)
+	if (complete(path, full) < 0 || entry_is(full, KABI_KIND_DOCUMENT, EISDIR) < 0)
 		return -1;
 	r = n_entry_remove(full);
 	return r < 0 ? git_nocturne_failed(r) : 0;
@@ -460,7 +460,7 @@ int p_rmdir(const char *path)
 	char full[GIT_PATH_MAX];
 	n_result r;
 
-	if (complete(path, full) < 0 || entry_is(full, N_KIND_FOLDER, ENOTDIR) < 0)
+	if (complete(path, full) < 0 || entry_is(full, KABI_KIND_FOLDER, ENOTDIR) < 0)
 		return -1;
 	r = n_entry_remove(full);
 	return r < 0 ? git_nocturne_failed(r) : 0;
