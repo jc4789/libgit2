@@ -63,7 +63,7 @@ struct p_stat {
 #define S_ISLNK(m) (((m) & S_IFMT) == S_IFLNK)
 #define S_ISFIFO(m) (((m) & S_IFMT) == S_IFIFO)
 
-/* p_open の旗。posix.c が N_DOCUMENT_ACCESS_* に写す。 */
+/* p_open の旗。posix.c が N_DOCUMENT_ACCESS_* に対応させる。 */
 #define O_RDONLY  0x0000
 #define O_WRONLY  0x0001
 #define O_RDWR    0x0002

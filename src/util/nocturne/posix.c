@@ -15,7 +15,7 @@
 
 /*
  * 開いた文書。git_file はこの表の項：文書のハンドル（契約のハンドルの番号）、p_open が開いた形、p_read と p_write と
- * p_lseek が動かす位置。空いた項は位置を通して列になる。読む側は錠の中で項を写すので、呼び出しの途中で表が大きく
+ * p_lseek が動かす位置。空いた項は位置を通して列になる。読む側は錠の中で項をコピーするので、呼び出しの途中で表が大きく
  * なってよい。
  */
 struct open_file {
@@ -77,7 +77,7 @@ static git_file file_add(int32_t handle, int flags)
 	return (git_file)at;
 }
 
-/* fd の項の写し：0 か、errno EBADF の -1。 */
+/* fd の項のコピー：0 か、errno EBADF の -1。 */
 static int file_get(git_file fd, struct open_file *out)
 {
 	int result = 0;
