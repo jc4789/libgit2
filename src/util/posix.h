@@ -166,8 +166,8 @@ extern size_t p_fsync__cnt;
 
 #include "strnlen.h"
 
-/* Nocturne lists folders with n_folder_entries (fs_path.c), and finds addresses and waits on
-   connections in streams/socket.c: what follows is not part of its layer. */
+/* Nocturne はフォルダーを git_nocturne_folder_list（fs_path.c）で挙げ、住所を探すことと接続を待つことは streams/socket.c
+   にある：次のものはその層に入らない。 */
 #ifndef GIT_NOCTURNE
 
 #ifdef NO_READDIR_R

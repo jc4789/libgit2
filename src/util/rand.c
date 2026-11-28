@@ -75,7 +75,7 @@ GIT_INLINE(int) getseed(uint64_t *seed)
 
 GIT_INLINE(int) getseed(uint64_t *seed)
 {
-	n_result r = n_random(seed, sizeof(*seed));
+	n_result r = n_random((uint8_t *)seed, sizeof(*seed));
 
 	if (r < 0) {
 		git_nocturne_failed(r);

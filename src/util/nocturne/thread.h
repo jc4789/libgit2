@@ -8,8 +8,8 @@
 #ifndef INCLUDE_nocturne_thread_h__
 #define INCLUDE_nocturne_thread_h__
 
-/* libgit2's threads on Nocturne: ISO C11 threads (threads.h). A zeroed mtx_t is an unlocked plain mutex and a
-   zeroed cnd_t a condition nobody waits on, so a static one needs no init. */
+/* Nocturne の上の libgit2 のスレッド：ISO C11 のスレッド（threads.h）。0 の mtx_t は空いた普通の mutex、0 の cnd_t は誰も
+   待たない条件なので、静的なものは初期化が要らない。 */
 
 #include <stdbool.h>
 #include <threads.h>
@@ -24,7 +24,7 @@ typedef struct {
 typedef mtx_t git_mutex;
 typedef cnd_t git_cond;
 
-/* Many readers or one writer; a waiting writer goes before readers that come after it. */
+/* 多くの読み手か一人の書き手。待っている書き手は、後から来た読み手より先に進む。 */
 typedef struct {
 	mtx_t lock;
 	cnd_t changed;

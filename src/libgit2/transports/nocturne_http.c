@@ -318,9 +318,9 @@ static void exchange_free(nocturne_exchange *x)
 	git__free(x->content_type);
 	git__free(x->location);
 	git__free(x->buffer);
-	if (x->cancel >= 0)
+	if (x->cancel.handle >= 0)
 		n_handle_close(x->cancel);
-	if (x->stop_end >= 0)
+	if (x->stop_end.handle >= 0)
 		n_handle_close(x->stop_end);
 	cnd_destroy(&x->changed);
 	mtx_destroy(&x->lock);
@@ -342,7 +342,7 @@ static void end_exchange(nocturne_stream *s)
 
 	/* 相手の端が閉じると、要求の網の待ちは ECANCELED で終わる。 */
 	n_handle_close(x->stop_end);
-	x->stop_end = -1;
+	x->stop_end.handle = -1;
 
 	thrd_join(s->thread, NULL);
 	exchange_free(x);
@@ -481,7 +481,7 @@ static int start_exchange(nocturne_stream *s)
 		goto failed;
 	}
 
-	x->cancel = x->stop_end = -1;
+	x->cancel.handle = x->stop_end.handle = -1;
 
 	x->headers_len = headers.size;
 	x->url = git_str_detach(&url);
@@ -498,16 +498,16 @@ static int start_exchange(nocturne_stream *s)
 	}
 
 	{
-		n_handle ends[2];
+		n_channel cancel, stop_end;
 
-		if (n_channel_pair(ends) < 0) {
+		if (n_channel_pair(&stop_end, &cancel) < 0) {
 			exchange_free(x);
 			git_error_set(GIT_ERROR_OS, "could not make the HTTP request's cancel channel");
 			return -1;
 		}
 
-		x->cancel = ends[0];
-		x->stop_end = ends[1];
+		x->cancel.handle = cancel.handle;
+		x->stop_end.handle = stop_end.handle;
 	}
 
 	if (thrd_create(&s->thread, run_exchange, x) != thrd_success) {

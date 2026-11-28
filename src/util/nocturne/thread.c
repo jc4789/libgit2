@@ -10,7 +10,7 @@
 
 #if defined(GIT_THREADS)
 
-/* The git_thread the calling thread runs, for git_thread_exit. */
+/* 呼んだスレッドが走らせる git_thread（git_thread_exit のため）。 */
 static thread_local git_thread *current_thread;
 
 static int thread_start(void *arg)
@@ -41,7 +41,7 @@ int git_thread_join(git_thread *thread, void **value_ptr)
 
 size_t git_thread_currentid(void)
 {
-	return (size_t)thread_id();
+	return (size_t)n_thread_id();
 }
 
 void git_thread_exit(void *value)

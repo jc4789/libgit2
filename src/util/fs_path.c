@@ -1176,7 +1176,7 @@ int git_fs_path_direach(
 	int (*fn)(void *, git_str *),
 	void *arg)
 {
-	struct kabi_entry *entries = NULL;
+	struct n_entry *entries = NULL;
 	n_result count, i;
 	ssize_t wd_len;
 	int error = 0;
@@ -1188,10 +1188,10 @@ int git_fs_path_direach(
 
 	wd_len = git_str_len(path);
 
-	if ((count = n_folder_entries(path->ptr, &entries)) < 0) {
+	if ((count = git_nocturne_folder_list(path->ptr, &entries)) < 0) {
 		git_nocturne_failed(count);
 		git_error_set(GIT_ERROR_OS, "failed to open directory '%s'", path->ptr);
-		return count == -KABI_ERR_NOT_FOUND ? GIT_ENOTFOUND : -1;
+		return count == -N_ERR_NOT_FOUND ? GIT_ENOTFOUND : -1;
 	}
 
 	for (i = 0; i < count; i++) {
@@ -1212,7 +1212,7 @@ int git_fs_path_direach(
 		}
 	}
 
-	free(entries);
+	git__free(entries);
 	return error;
 }
 
@@ -1485,7 +1485,7 @@ int git_fs_path_diriter_init(
 		return -1;
 	}
 
-	if ((count = n_folder_entries(diriter->path.ptr, &diriter->entries)) < 0) {
+	if ((count = git_nocturne_folder_list(diriter->path.ptr, &diriter->entries)) < 0) {
 		git_str_dispose(&diriter->path);
 		git_nocturne_failed(count);
 		git_error_set(GIT_ERROR_OS, "failed to open directory '%s'", path);
@@ -1499,7 +1499,7 @@ int git_fs_path_diriter_init(
 	return 0;
 }
 
-/* A folder lists no "." or "..": GIT_FS_PATH_DIR_INCLUDE_DOT_AND_DOTDOT has nothing to add. */
+/* フォルダーは "." と ".." を挙げない：GIT_FS_PATH_DIR_INCLUDE_DOT_AND_DOTDOT が足すものは無い。 */
 int git_fs_path_diriter_next(git_fs_path_diriter *diriter)
 {
 	const char *filename;
@@ -1554,10 +1554,10 @@ int git_fs_path_diriter_fullpath(
 	return 0;
 }
 
-/* The entry as the folder listed it: no call of its own. */
+/* フォルダーが挙げたとおりの項：自分の呼び出しは無い。 */
 int git_fs_path_diriter_stat(struct stat *out, git_fs_path_diriter *diriter)
 {
-	const struct kabi_entry *entry;
+	const struct n_entry *entry;
 
 	GIT_ASSERT_ARG(out);
 	GIT_ASSERT_ARG(diriter);
@@ -1567,7 +1567,7 @@ int git_fs_path_diriter_stat(struct stat *out, git_fs_path_diriter *diriter)
 	memset(out, 0, sizeof(*out));
 	out->st_dev = 1;
 	out->st_ino = entry->id;
-	out->st_mode = entry->kind == KABI_KIND_FOLDER ? (S_IFDIR | 0755) : (S_IFREG | 0644);
+	out->st_mode = entry->kind == N_KIND_FOLDER ? (S_IFDIR | 0755) : (S_IFREG | 0644);
 	out->st_nlink = 1;
 	out->st_uid = entry->owner;
 	out->st_size = (int64_t)entry->size;
@@ -1583,7 +1583,7 @@ void git_fs_path_diriter_free(git_fs_path_diriter *diriter)
 	if (diriter == NULL)
 		return;
 
-	free(diriter->entries);
+	git__free(diriter->entries);
 	diriter->entries = NULL;
 	diriter->count = diriter->next = 0;
 
@@ -2188,13 +2188,13 @@ done:
 
 #elif defined(GIT_NOCTURNE)
 
-/* A name belongs to a user (0: the system); there is no sudo. */
+/* 名前は利用者（0 はシステム）が持つ。sudo は無い。 */
 int git_fs_path_owner_is(
 	bool *out,
 	const char *path,
 	git_fs_path_owner_t owner_type)
 {
-	struct kabi_identity self;
+	struct n_identity self;
 	struct stat st;
 	n_result result;
 

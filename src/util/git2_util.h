@@ -88,7 +88,7 @@ typedef struct git_str git_str;
 
 #elif defined(GIT_NOCTURNE)
 
-# include <nocturne.h>
+# include <nocturne/core.h>
 # include "nocturne/nocturne-compat.h"
 
 #else

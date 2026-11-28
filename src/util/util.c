@@ -823,11 +823,11 @@ int git__online_cpus(void)
 	if ((int)info.dwNumberOfProcessors > 0)
 		return (int)info.dwNumberOfProcessors;
 #elif defined(GIT_NOCTURNE)
-	/* The CPUs that run an app's threads. */
-	struct kabi_cpuinfo info = { 0 };
+	/* アプリのスレッドを走らせる CPU。 */
+	struct n_processors info = { .bytes = sizeof(info) };
 
-	if (cpu_info(&info) >= 0 && info.scheduler_cpus > 0)
-		return info.scheduler_cpus > INT_MAX ? INT_MAX : (int)info.scheduler_cpus;
+	if (n_cpu_info(&info) >= 0 && info.scheduler > 0)
+		return info.scheduler > INT_MAX ? INT_MAX : (int)info.scheduler;
 #elif defined(hpux) || defined(__hpux) || defined(_hpux)
 	struct pst_dynamic psd;
 

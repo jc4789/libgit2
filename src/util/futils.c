@@ -1206,23 +1206,22 @@ void git_futils_filestamp_set_from_stat(
 #ifdef GIT_NOCTURNE
 
 /*
- * A folder has no handle to save. Saving a document that this handle has not
- * written waits for the records before it (its creation, its renames) to reach
- * the medium (nocturne.h): when this returns, path names it there.
+ * フォルダーには保存するハンドルが無い。このハンドルが書いていない文書の保存は、その前の記録（作ったこと、名前を変えたこと）
+ * が媒体に載るのを待つ（nocturne.core の document_commit）：戻った時、path はそこでその文書を名指す。
  */
 int git_futils_fsync_parent(const char *path)
 {
-	n_handle document;
+	n_document document;
 	n_result result;
 
-	if ((document = n_document_open(path, KABI_DOCUMENT_EDIT)) < 0) {
-		git_nocturne_failed(document);
+	if ((result = n_document_open(path, strlen(path), N_DOCUMENT_ACCESS_EDIT, &document)) < 0) {
+		git_nocturne_failed(result);
 		git_error_set(GIT_ERROR_OS, "failed to open '%s' to save its name", path);
 		return -1;
 	}
 
-	result = n_document_commit(document, KABI_COMMIT_WAIT);
-	n_handle_close(document);
+	result = n_document_commit(document, N_DOCUMENT_COMMIT_KIND_WAIT);
+	n_handle_close((n_handle){document.handle});
 
 	if (result < 0) {
 		git_nocturne_failed(result);

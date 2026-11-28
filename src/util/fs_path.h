@@ -537,7 +537,7 @@ struct git_fs_path_diriter
 
 	unsigned int flags;
 
-	struct kabi_entry *entries; /* the folder's entries when it was opened (n_folder_entries) */
+	struct n_entry *entries; /* 開いた時のフォルダーの項（git_nocturne_folder_list） */
 	size_t count;
 	size_t next;
 };

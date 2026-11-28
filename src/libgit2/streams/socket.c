@@ -14,7 +14,7 @@
 #include "stream.h"
 
 #if defined(GIT_NOCTURNE)
-# include <nocturne_services.h>
+# include <nocturne/core.h>
 #elif !defined(_WIN32)
 # include <sys/types.h>
 # include <sys/socket.h>
@@ -41,34 +41,38 @@ int git_socket_stream__timeout = 0;
 #ifdef GIT_NOCTURNE
 
 /*
- * The stream over Nocturne's TCP (nocturne.h): a connection is a handle, and
- * every wait in it ends at a deadline on the monotonic clock, so nothing polls.
+ * Nocturne の TCP（nocturne.core の net）の上の流れ：接続はハンドルで、中の待ちはどれも単調時計の締め切りで終わるので、
+ * 何も見回らない。
  */
 
-/* The deadline timeout_ms from now; 0 waits as long as it takes. */
+/* 今から timeout_ms の締め切り。0 は済むまで待つ。 */
 static uint64_t deadline_after(int timeout_ms)
 {
 	if (timeout_ms <= 0)
-		return KABI_CLOCK_NEVER;
+		return N_CLOCK_NEVER;
 
-	return n_clock_monotonic() + (uint64_t)timeout_ms * KABI_NS_PER_MS;
+	return n_clock_after((uint64_t)timeout_ms * 1000000); /* ms から ns */
 }
 
 static int net_failed(const char *what, git_socket_stream *st, n_result result)
 {
-	if (result == -KABI_ERR_TIMEOUT) {
+	char why[128];
+
+	if (result == -N_ERR_TIMEOUT) {
 		git_error_set(GIT_ERROR_NET, "%s %s: timed out", what, st->host);
 		return GIT_TIMEOUT;
 	}
 
-	git_error_set(GIT_ERROR_NET, "%s %s: %s", what, st->host, n_result_text(result));
+	git_error_set(GIT_ERROR_NET, "%s %s: %s", what, st->host,
+		git_nocturne_result_text(result, why, sizeof(why)));
 	return -1;
 }
 
 static int socket_connect(git_stream *stream)
 {
 	git_socket_stream *st = (git_socket_stream *) stream;
-	n_handle connection;
+	n_tcp connection;
+	n_result connected;
 	int64_t port;
 
 	if (git__strntol64(&port, st->port, strlen(st->port), NULL, 10) < 0 ||
@@ -81,13 +85,13 @@ static int socket_connect(git_stream *stream)
 	 * 名前引きと接続は C ライブラリーの RFC 8305 の接続（n_net_connect）：A と AAAA を並べて問い、IPv6 と
 	 * IPv4 の宛先を交互に試し、全部を一つの接続の限りの時間の中で行う。
 	 */
-	connection = n_net_connect(st->host, (uint16_t)port,
-		deadline_after(st->parent.connect_timeout), -1, NULL);
+	connected = n_net_connect(st->host, strlen(st->host), (uint16_t)port,
+		deadline_after(st->parent.connect_timeout), NULL, 0, NULL, &connection);
 
-	if (connection < 0)
-		return net_failed("failed to connect to", st, connection);
+	if (connected < 0)
+		return net_failed("failed to connect to", st, connected);
 
-	st->s = connection;
+	st->s = connection.handle;
 	return 0;
 }
 
@@ -103,8 +107,9 @@ static ssize_t socket_write(
 	GIT_ASSERT(flags == 0);
 	GIT_UNUSED(flags);
 
-	/* The prefix the connection took before the deadline. */
-	sent = tcp_send_until(st->s, data, len, deadline_after(st->parent.timeout));
+	/* 締め切りまでに接続が受けた頭の長さ */
+	sent = n_tcp_send_until((n_tcp){st->s}, (const uint8_t *)data, len, 0,
+		deadline_after(st->parent.timeout), NULL, 0);
 
 	if (sent < 0)
 		return net_failed("could not write to", st, sent);
@@ -120,27 +125,29 @@ static ssize_t socket_read(
 	git_socket_stream *st = (git_socket_stream *) stream;
 	n_result got;
 
-	got = tcp_recv(st->s, data, len, deadline_after(st->parent.timeout));
+	got = n_tcp_receive_until((n_tcp){st->s}, (uint8_t *)data, len,
+		deadline_after(st->parent.timeout), NULL, 0);
 
 	if (got < 0)
 		return net_failed("could not read from", st, got);
 
-	return (ssize_t)got; /* 0: the peer closed the connection */
+	return (ssize_t)got; /* 0 は相手が送り終えた */
 }
 
 static int socket_close(git_stream *stream)
 {
 	git_socket_stream *st = (git_socket_stream *) stream;
 	n_result result = 0;
+	char why[128];
 
 	if (st->s != INVALID_SOCKET)
-		result = n_handle_close(st->s);
+		result = n_handle_close((n_handle){st->s});
 
 	st->s = INVALID_SOCKET;
 
 	if (result < 0) {
 		git_error_set(GIT_ERROR_NET, "could not close the connection to %s: %s",
-			st->host, n_result_text(result));
+			st->host, git_nocturne_result_text(result, why, sizeof(why)));
 		return -1;
 	}
 

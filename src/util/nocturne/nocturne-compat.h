@@ -9,10 +9,9 @@
 #define INCLUDE_nocturne_nocturne_compat_h__
 
 /*
- * The types and constants of libgit2's p_ layer (posix.h) on Nocturne, whose
- * C library is ISO C and the native calls: it has no descriptors, file
- * modes or POSIX headers, so the layer names them for itself as the win32
- * layer does. The calls are in nocturne/posix.h.
+ * Nocturne の上の libgit2 の p_ の層（posix.h）の型と定数。Nocturne の C のライブラリーは ISO C とネイティブの呼び出しで、
+ * 記述子も mode も POSIX の見出しも持たないので、win32 の層と同じく、層が自分でそれを名付ける。呼び出しは
+ * nocturne/posix.h にある。
  */
 
 #include <stddef.h>
@@ -31,13 +30,13 @@ struct p_timeval {
 	long tv_usec;
 };
 
-/* An entry of C: as p_stat gives it (struct kabi_entry). */
+/* p_stat が返す C: の項（struct n_entry から）。 */
 struct p_stat {
-	dev_t st_dev;      /* 1: C: is the only drive */
-	ino_t st_ino;      /* the entry's id, which stays with it when it moves */
+	dev_t st_dev;      /* 1：ドライブは C: だけ */
+	ino_t st_ino;      /* 項の id。動かしても変わらない */
 	mode_t st_mode;
 	uint32_t st_nlink;
-	uint32_t st_uid;   /* the user the name belongs to (0: the system) */
+	uint32_t st_uid;   /* 名前の所有者の利用者（0 はシステム） */
 	uint32_t st_gid;
 	uint64_t st_rdev;
 	int64_t st_size;
@@ -64,7 +63,7 @@ struct p_stat {
 #define S_ISLNK(m) (((m) & S_IFMT) == S_IFLNK)
 #define S_ISFIFO(m) (((m) & S_IFMT) == S_IFIFO)
 
-/* p_open's flags, mapped to KABI_DOCUMENT_* (posix.c). */
+/* p_open の旗。posix.c が N_DOCUMENT_ACCESS_* に写す。 */
 #define O_RDONLY  0x0000
 #define O_WRONLY  0x0001
 #define O_RDWR    0x0002
@@ -74,8 +73,7 @@ struct p_stat {
 #define O_TRUNC   0x0200
 #define O_APPEND  0x0400
 
-/* Big-endian ("network") order, that of Git's pack, index and graph files: the other layers
-   take these names from their socket headers. */
+/* big-endian（"network"）の順。Git の pack、index、graph のファイルの順で、ほかの層はこの名を socket の見出しから取る。 */
 #if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
 static inline uint32_t htonl(uint32_t x) { return x; }
 static inline uint16_t htons(uint16_t x) { return x; }

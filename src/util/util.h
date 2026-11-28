@@ -298,7 +298,7 @@ GIT_INLINE(uint64_t) git_time_monotonic(void)
 
 GIT_INLINE(uint64_t) git_time_monotonic(void)
 {
-	return n_clock_monotonic() / KABI_NS_PER_MS;
+	return n_clock_monotonic() / 1000000; /* ns から ms */
 }
 
 #elif __APPLE__

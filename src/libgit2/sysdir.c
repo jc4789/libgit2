@@ -265,7 +265,7 @@ static int git_sysdir_guess_system_dirs(git_str *out)
 #ifdef GIT_WIN32
 	return git_win32__find_system_dirs(out, "etc");
 #elif defined(GIT_NOCTURNE)
-	/* Nocturne has no Git configuration for the whole system. */
+	/* Nocturne にシステムの全体の Git の設定は無い。 */
 	git_str_clear(out);
 	return 0;
 #else
@@ -274,10 +274,17 @@ static int git_sysdir_guess_system_dirs(git_str *out)
 }
 
 #ifdef GIT_NOCTURNE
-/* A folder for libgit2, which writes paths with '/'. */
-static int set_folder(git_str *out, const char *folder)
+/* 文を書く関数（out text）が返すフォルダーを、パスを '/' で書く libgit2 の形で out に置く。get が失敗すれば out は空。 */
+static int set_folder(git_str *out, n_result (*get)(char *, size_t))
 {
-	if (git_str_sets(out, folder) < 0)
+	char folder[GIT_PATH_MAX];
+	n_result length = get(folder, sizeof(folder) - 1);
+
+	if (length < 0 || (size_t)length > sizeof(folder) - 1) {
+		git_str_clear(out);
+		return 0;
+	}
+	if (git_str_set(out, folder, (size_t)length) < 0)
 		return -1;
 
 	git_fs_path_mkposix(out->ptr);
@@ -335,8 +342,8 @@ static int git_sysdir_guess_home_dirs(git_str *out)
 
 	return find_win32_dirs(out, global_tmpls);
 #elif defined(GIT_NOCTURNE)
-	/* The user's folder, C:\Users\<name> ("C:\" for the system). */
-	return set_folder(out, n_user_folder());
+	/* 利用者のフォルダー C:\Users\<名前>（システムは "C:\"）。 */
+	return set_folder(out, n_user_folder);
 #else
 	int error;
 	uid_t uid, euid;
@@ -392,15 +399,9 @@ static int git_sysdir_guess_xdg_dirs(git_str *out)
 
 	return find_win32_dirs(out, global_tmpls);
 #elif defined(GIT_NOCTURNE)
-	/* Git's folder among the user's app data (n_app_data_folder); none when there is no such folder. */
-	char folder[GIT_PATH_MAX];
-
-	if (n_app_data_folder("Git", folder, sizeof(folder)) < 0) {
-		git_str_clear(out);
-		return 0;
-	}
-
-	return set_folder(out, folder);
+	/* 呼んだアプリのデータのフォルダー（n_app_data_folder。名前はアプリの身元で、ほかのアプリのフォルダーは名指せない）。
+	   アプリの身元の無いプログラムには無い。 */
+	return set_folder(out, n_app_data_folder);
 #else
 	git_str env = GIT_STR_INIT;
 	int error;

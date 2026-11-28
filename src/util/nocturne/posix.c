@@ -14,14 +14,13 @@
 #include "futils.h"
 
 /*
- * The open documents. A git_file is a slot of this table: the document's
- * handle, how p_open opened it and the position p_read, p_write and p_lseek
- * move. Free slots make a list through their position. Readers copy a slot
- * under the lock, so the table may grow while a call is in flight.
+ * 開いた文書。git_file はこの表の項：文書のハンドル（契約のハンドルの番号）、p_open が開いた形、p_read と p_write と
+ * p_lseek が動かす位置。空いた項は位置を通して列になる。読む側は錠の中で項を写すので、呼び出しの途中で表が大きく
+ * なってよい。
  */
 struct open_file {
-	n_handle handle; /* -1: free */
-	int flags;       /* p_open's O_* */
+	int32_t handle; /* -1 は空き */
+	int flags;      /* p_open の O_* */
 	uint64_t position;
 };
 
@@ -36,8 +35,16 @@ int git_nocturne_failed(n_result result)
 	return -1;
 }
 
-/* A slot for handle, opened with flags: its number, or -1 (the handle is closed then). */
-static git_file file_add(n_handle handle, int flags)
+const char *git_nocturne_result_text(n_result result, char *buf, size_t size)
+{
+	n_result length = n_result_text(result, buf, size - 1);
+
+	buf[length < 0 ? 0 : (size_t)length < size - 1 ? (size_t)length : size - 1] = '\0';
+	return buf;
+}
+
+/* flags で開いた handle の項：その番号か、-1（その時ハンドルは閉じる）。 */
+static git_file file_add(int32_t handle, int flags)
 {
 	size_t at;
 
@@ -49,7 +56,7 @@ static git_file file_add(n_handle handle, int flags)
 		if (capacity > INT_MAX ||
 		    !(grown = git__reallocarray(files, capacity, sizeof(*grown)))) {
 			mtx_unlock(&files_lock);
-			n_handle_close(handle);
+			n_handle_close((n_handle){handle});
 			errno = ENOMEM;
 			return -1;
 		}
@@ -70,7 +77,7 @@ static git_file file_add(n_handle handle, int flags)
 	return (git_file)at;
 }
 
-/* fd's slot, copied: 0, or -1 with errno EBADF. */
+/* fd の項の写し：0 か、errno EBADF の -1。 */
 static int file_get(git_file fd, struct open_file *out)
 {
 	int result = 0;
@@ -86,7 +93,7 @@ static int file_get(git_file fd, struct open_file *out)
 	return result;
 }
 
-static void file_set_position(git_file fd, n_handle handle, uint64_t position)
+static void file_set_position(git_file fd, int32_t handle, uint64_t position)
 {
 	mtx_lock(&files_lock);
 	if ((size_t)fd < files_capacity && files[fd].handle == handle)
@@ -101,27 +108,71 @@ bool git_nocturne_reads_only(git_file fd)
 	return file_get(fd, &file) == 0 && (file.flags & O_ACCMODE) == O_RDONLY;
 }
 
-n_handle git_nocturne_handle(git_file fd)
+int32_t git_nocturne_handle(git_file fd)
 {
 	struct open_file file;
 
 	return file_get(fd, &file) < 0 ? -1 : file.handle;
 }
 
-/* path made complete (Nocturne's calls take complete paths), with "." and ".." resolved: 0, or -1. */
+/* path を完全にし（Nocturne の呼び出しは完全なパスを取る）、"." と ".." を解いて NUL で終える：0 か -1。 */
 static int complete(const char *path, char out[GIT_PATH_MAX])
 {
-	n_result r = n_path_complete(path, out, GIT_PATH_MAX);
+	n_result r = n_path_complete(path, strlen(path), out, GIT_PATH_MAX - 1);
 
+	if (r < 0)
+		return git_nocturne_failed(r);
+	if (r > GIT_PATH_MAX - 1) {
+		errno = ENAMETOOLONG;
+		return -1;
+	}
+	out[r] = '\0';
+	return 0;
+}
+
+int git_nocturne_entry_info(const char *full, struct n_entry *entry)
+{
+	n_result r;
+
+	memset(entry, 0, sizeof(*entry));
+	entry->bytes = sizeof(*entry);
+	r = n_entry_info(full, strlen(full), entry);
 	return r < 0 ? git_nocturne_failed(r) : 0;
 }
 
-static void entry_stat(const struct kabi_entry *entry, struct stat *st)
+n_result git_nocturne_folder_list(const char *full, struct n_entry **entries)
+{
+	size_t length = strlen(full);
+	n_result count = n_folder_list(full, length, NULL, 0, sizeof(struct n_entry), 0);
+
+	/* 数を聞いてから読む。その間に項が増えれば読み直す */
+	*entries = NULL;
+	while (count >= 0) {
+		size_t capacity = (size_t)count + 1, i;
+		struct n_entry *list = git__calloc(capacity, sizeof(*list));
+		n_result total;
+
+		if (!list)
+			return -N_ERR_NO_MEMORY;
+		for (i = 0; i < capacity; i++)
+			list[i].bytes = sizeof(list[i]);
+		total = n_folder_list(full, length, list, capacity, sizeof(*list), 0);
+		if (total >= 0 && (size_t)total <= capacity) {
+			*entries = list;
+			return total;
+		}
+		git__free(list);
+		count = total;
+	}
+	return count;
+}
+
+static void entry_stat(const struct n_entry *entry, struct stat *st)
 {
 	memset(st, 0, sizeof(*st));
 	st->st_dev = 1;
 	st->st_ino = entry->id;
-	st->st_mode = entry->kind == KABI_KIND_FOLDER ? (S_IFDIR | 0755) : (S_IFREG | 0644);
+	st->st_mode = entry->kind == N_KIND_FOLDER ? (S_IFDIR | 0755) : (S_IFREG | 0644);
 	st->st_nlink = 1;
 	st->st_uid = entry->owner;
 	st->st_size = (int64_t)entry->size;
@@ -131,42 +182,41 @@ static void entry_stat(const struct kabi_entry *entry, struct stat *st)
 	st->st_ctim = st->st_mtim;
 }
 
-static n_handle open_document(const char *path, int flags)
+static n_result open_document(const char *path, int flags, n_document *document)
 {
-	n_handle handle;
+	size_t length = strlen(path);
+	n_result r;
 
 	if ((flags & O_CREAT) && (flags & O_EXCL))
-		return n_document_open(path, KABI_DOCUMENT_CREATE);
+		return n_document_open(path, length, N_DOCUMENT_ACCESS_CREATE, document);
 	if ((flags & O_ACCMODE) == O_RDONLY)
-		return n_document_open(path, KABI_DOCUMENT_READ);
+		return n_document_open(path, length, N_DOCUMENT_ACCESS_READ, document);
 
-	handle = n_document_open(path, KABI_DOCUMENT_EDIT);
-	if (handle == -KABI_ERR_NOT_FOUND && (flags & O_CREAT)) {
-		handle = n_document_open(path, KABI_DOCUMENT_CREATE);
-		if (handle == -KABI_ERR_EXISTS) /* another made it meanwhile */
-			handle = n_document_open(path, KABI_DOCUMENT_EDIT);
+	r = n_document_open(path, length, N_DOCUMENT_ACCESS_EDIT, document);
+	if (r == -N_ERR_NOT_FOUND && (flags & O_CREAT)) {
+		r = n_document_open(path, length, N_DOCUMENT_ACCESS_CREATE, document);
+		if (r == -N_ERR_EXISTS) /* その間にほかが作った */
+			r = n_document_open(path, length, N_DOCUMENT_ACCESS_EDIT, document);
 	}
-	if (handle >= 0 && (flags & O_TRUNC)) {
-		n_result r = n_document_set_size(handle, 0);
-
-		if (r < 0) {
-			n_handle_close(handle);
-			return (n_handle)r;
-		}
+	if (r >= 0 && (flags & O_TRUNC)) {
+		r = n_document_set_size(*document, 0);
+		if (r < 0)
+			n_handle_close((n_handle){document->handle});
 	}
-	return handle;
+	return r;
 }
 
 int p_open(const char *path, int flags, ...)
 {
 	char full[GIT_PATH_MAX];
-	n_handle handle;
+	n_document document;
+	n_result r;
 
 	if (complete(path, full) < 0)
 		return -1;
-	if ((handle = open_document(full, flags)) < 0)
-		return git_nocturne_failed(handle);
-	return file_add(handle, flags);
+	if ((r = open_document(full, flags, &document)) < 0)
+		return git_nocturne_failed(r);
+	return file_add(document.handle, flags);
 }
 
 int p_creat(const char *path, mode_t mode)
@@ -176,7 +226,7 @@ int p_creat(const char *path, mode_t mode)
 
 int p_close(git_file fd)
 {
-	n_handle handle;
+	int32_t handle;
 	n_result r;
 
 	mtx_lock(&files_lock);
@@ -191,7 +241,7 @@ int p_close(git_file fd)
 	files_free = (size_t)fd;
 	mtx_unlock(&files_lock);
 
-	r = n_handle_close(handle);
+	r = n_handle_close((n_handle){handle});
 	return r < 0 ? git_nocturne_failed(r) : 0;
 }
 
@@ -207,8 +257,8 @@ ssize_t p_pread(git_file fd, void *data, size_t size, off64_t offset)
 	if (file_get(fd, &file) < 0)
 		return -1;
 	while (done < size) {
-		n_result r = n_document_read_at(file.handle, (uint64_t)offset + done,
-			(char *)data + done, size - done);
+		n_result r = n_document_read_at((n_document){file.handle}, (uint64_t)offset + done,
+			(uint8_t *)data + done, size - done);
 
 		if (r < 0)
 			return git_nocturne_failed(r);
@@ -231,8 +281,8 @@ ssize_t p_pwrite(git_file fd, const void *data, size_t size, off64_t offset)
 	if (file_get(fd, &file) < 0)
 		return -1;
 	while (done < size) {
-		n_result r = n_document_write_at(file.handle, (uint64_t)offset + done,
-			(const char *)data + done, size - done);
+		n_result r = n_document_write_at((n_document){file.handle}, (uint64_t)offset + done,
+			(const uint8_t *)data + done, size - done);
 
 		if (r < 0)
 			return git_nocturne_failed(r);
@@ -257,28 +307,30 @@ ssize_t p_read(git_file fd, void *buf, size_t cnt)
 	return got;
 }
 
-/* At the end of the document: the claim keeps another appender off the same end. */
-static int append(n_handle handle, const void *buf, size_t cnt, uint64_t *end)
+/* 文書の終わりに書く：文書の全体の錠が、足すほかの者を同じ終わりに書かせない。 */
+static int append(int32_t handle, const void *buf, size_t cnt, uint64_t *end)
 {
-	n_result r = n_document_claim(handle, KABI_CLAIM_EXCLUSIVE, true), size = 0;
+	n_document document = {handle};
+	n_result r = n_document_claim(document, 0, N_DOCUMENT_WHOLE, N_DOCUMENT_CLAIM_KIND_EXCLUSIVE, 1), sized;
+	uint64_t size = 0;
 	size_t done = 0;
 
 	if (r < 0)
 		return git_nocturne_failed(r);
-	if ((size = n_document_size(handle)) >= 0) {
+	if ((sized = n_document_size(document, &size)) >= 0) {
 		while (done < cnt) {
-			r = n_document_write_at(handle, (uint64_t)size + done, (const char *)buf + done, cnt - done);
+			r = n_document_write_at(document, size + done, (const uint8_t *)buf + done, cnt - done);
 			if (r <= 0)
 				break;
 			done += (size_t)r;
 		}
 	}
-	n_document_release(handle);
-	if (size < 0)
-		return git_nocturne_failed(size);
+	n_document_release(document, 0, N_DOCUMENT_WHOLE);
+	if (sized < 0)
+		return git_nocturne_failed(sized);
 	if (done < cnt)
-		return git_nocturne_failed(r < 0 ? r : -KABI_ERR_IO);
-	*end = (uint64_t)size + done;
+		return git_nocturne_failed(r < 0 ? r : -N_ERR_IO);
+	*end = size + done;
 	return 0;
 }
 
@@ -319,10 +371,15 @@ off64_t p_lseek(git_file fd, off64_t offset, int whence)
 	case SEEK_CUR:
 		base = (int64_t)file.position;
 		break;
-	case SEEK_END:
-		if ((base = n_document_size(file.handle)) < 0)
-			return git_nocturne_failed(base);
+	case SEEK_END: {
+		uint64_t size = 0;
+		n_result r = n_document_size((n_document){file.handle}, &size);
+
+		if (r < 0)
+			return git_nocturne_failed(r);
+		base = (int64_t)size;
 		break;
+	}
 	default:
 		errno = EINVAL;
 		return -1;
@@ -338,12 +395,12 @@ off64_t p_lseek(git_file fd, off64_t offset, int whence)
 int p_fstat(git_file fd, struct stat *buf)
 {
 	struct open_file file;
-	struct kabi_entry entry;
+	struct n_entry entry = {.bytes = sizeof(entry)};
 	n_result r;
 
 	if (file_get(fd, &file) < 0)
 		return -1;
-	if ((r = n_document_info(file.handle, &entry)) < 0)
+	if ((r = n_document_info((n_document){file.handle}, &entry)) < 0)
 		return git_nocturne_failed(r);
 	entry_stat(&entry, buf);
 	return 0;
@@ -352,18 +409,15 @@ int p_fstat(git_file fd, struct stat *buf)
 int p_stat(const char *path, struct stat *buf)
 {
 	char full[GIT_PATH_MAX];
-	struct kabi_entry entry;
-	n_result r;
+	struct n_entry entry;
 
-	if (complete(path, full) < 0)
+	if (complete(path, full) < 0 || git_nocturne_entry_info(full, &entry) < 0)
 		return -1;
-	if ((r = n_entry_info(full, &entry)) < 0)
-		return git_nocturne_failed(r);
 	entry_stat(&entry, buf);
 	return 0;
 }
 
-/* Nocturne has no links: an entry is what it names. */
+/* Nocturne にリンクは無い：項は名指すものそのもの。 */
 int p_lstat(const char *path, struct stat *buf)
 {
 	return p_stat(path, buf);
@@ -380,7 +434,7 @@ int p_ftruncate(git_file fd, off64_t size)
 	}
 	if (file_get(fd, &file) < 0)
 		return -1;
-	r = n_document_set_size(file.handle, (uint64_t)size);
+	r = n_document_set_size((n_document){file.handle}, (uint64_t)size);
 	return r < 0 ? git_nocturne_failed(r) : 0;
 }
 
@@ -392,32 +446,33 @@ int p_fsync(git_file fd)
 	p_fsync__cnt++;
 	if (file_get(fd, &file) < 0)
 		return -1;
-	r = n_document_commit(file.handle, KABI_COMMIT_WAIT);
+	r = n_document_commit((n_document){file.handle}, N_DOCUMENT_COMMIT_KIND_WAIT);
 	return r < 0 ? git_nocturne_failed(r) : 0;
 }
 
 int p_getcwd(char *buffer_out, size_t size)
 {
-	const char *folder = n_folder();
-	size_t length = strlen(folder);
+	n_result length = size > 0 ? n_folder(buffer_out, size - 1) : -N_ERR_TOO_LARGE;
 
-	if (length + 1 > size) {
+	if (length < 0 && length != -N_ERR_TOO_LARGE)
+		return git_nocturne_failed(length);
+	if (length < 0 || (size_t)length > size - 1) {
 		errno = ERANGE;
 		return -1;
 	}
-	memcpy(buffer_out, folder, length + 1);
+	buffer_out[length] = '\0';
 	git_fs_path_mkposix(buffer_out);
 	return 0;
 }
 
 int p_chdir(const char *path)
 {
-	n_result r = n_folder_set(path);
+	n_result r = n_folder_set(path, strlen(path));
 
 	return r < 0 ? git_nocturne_failed(r) : 0;
 }
 
-/* A document's name takes another's in one commit (n_entry_replace). */
+/* 文書の名前が、一つの commit でほかの文書の名前に替わる（n_entry_replace）。 */
 int p_rename(const char *from, const char *to)
 {
 	char full_from[GIT_PATH_MAX], full_to[GIT_PATH_MAX];
@@ -425,18 +480,17 @@ int p_rename(const char *from, const char *to)
 
 	if (complete(from, full_from) < 0 || complete(to, full_to) < 0)
 		return -1;
-	r = n_entry_replace(full_from, full_to);
+	r = n_entry_replace(full_from, strlen(full_from), full_to, strlen(full_to));
 	return r < 0 ? git_nocturne_failed(r) : 0;
 }
 
-/* entry is kind (KABI_KIND_*), or errno says why not: 0 or -1. */
-static int entry_is(const char *full, uint32_t kind, int other)
+/* 項が種類 kind（N_KIND_*）か、errno がそうでないわけを言う：0 か -1。 */
+static int entry_is(const char *full, enum n_kind kind, int other)
 {
-	struct kabi_entry entry;
-	n_result r = n_entry_info(full, &entry);
+	struct n_entry entry;
 
-	if (r < 0)
-		return git_nocturne_failed(r);
+	if (git_nocturne_entry_info(full, &entry) < 0)
+		return -1;
 	if (entry.kind != kind) {
 		errno = other;
 		return -1;
@@ -449,9 +503,9 @@ int p_unlink(const char *path)
 	char full[GIT_PATH_MAX];
 	n_result r;
 
-	if (complete(path, full) < 0 || entry_is(full, KABI_KIND_DOCUMENT, EISDIR) < 0)
+	if (complete(path, full) < 0 || entry_is(full, N_KIND_DOCUMENT, EISDIR) < 0)
 		return -1;
-	r = n_entry_remove(full);
+	r = n_entry_remove(full, strlen(full));
 	return r < 0 ? git_nocturne_failed(r) : 0;
 }
 
@@ -460,9 +514,9 @@ int p_rmdir(const char *path)
 	char full[GIT_PATH_MAX];
 	n_result r;
 
-	if (complete(path, full) < 0 || entry_is(full, KABI_KIND_FOLDER, ENOTDIR) < 0)
+	if (complete(path, full) < 0 || entry_is(full, N_KIND_FOLDER, ENOTDIR) < 0)
 		return -1;
-	r = n_entry_remove(full);
+	r = n_entry_remove(full, strlen(full));
 	return r < 0 ? git_nocturne_failed(r) : 0;
 }
 
@@ -474,11 +528,11 @@ int p_mkdir(const char *path, mode_t mode)
 	GIT_UNUSED(mode);
 	if (complete(path, full) < 0)
 		return -1;
-	r = n_folder_create(full);
+	r = n_folder_create(full, strlen(full));
 	return r < 0 ? git_nocturne_failed(r) : 0;
 }
 
-/* No modes: nothing changes, and p_stat shows the same mode (repository.c finds core.filemode false). */
+/* mode は無い：何も変わらず、p_stat は同じ mode を見せる（repository.c は core.filemode を false と見る）。 */
 int p_chmod(const char *path, mode_t mode)
 {
 	struct stat st;
@@ -511,13 +565,13 @@ char *p_realpath(const char *path, char *resolved)
 	return resolved;
 }
 
-/* Nocturne has no links and keeps an entry's time itself. */
+/* Nocturne にリンクは無い。 */
 int p_readlink(const char *path, char *buf, size_t bufsiz)
 {
 	GIT_UNUSED(path);
 	GIT_UNUSED(buf);
 	GIT_UNUSED(bufsiz);
-	errno = EINVAL; /* the entry is not a link */
+	errno = EINVAL; /* 項はリンクでない */
 	return -1;
 }
 
@@ -537,20 +591,45 @@ int p_link(const char *target, const char *path)
 	return -1;
 }
 
-int p_utimes(const char *path, const struct p_timeval times[2])
+/* C: が持つ時刻は変えた時刻の一つ：times[1]（無ければ今）を壁時計の ns で置き、times[0]（読んだ時刻）は持たない。 */
+static int modified_ns(const struct p_timeval times[2], int64_t *wall)
 {
-	GIT_UNUSED(path);
-	GIT_UNUSED(times);
-	errno = ENOSYS;
-	return -1;
+	if (!times) {
+		*wall = (int64_t)n_clock_wall();
+		return 0;
+	}
+	if (times[1].tv_sec < 0 || times[1].tv_usec < 0 || times[1].tv_usec >= 1000000 ||
+	    times[1].tv_sec > (INT64_MAX - 999999999) / 1000000000) {
+		errno = EINVAL;
+		return -1;
+	}
+	*wall = (int64_t)times[1].tv_sec * 1000000000 + (int64_t)times[1].tv_usec * 1000;
+	return 0;
 }
 
+int p_utimes(const char *path, const struct p_timeval times[2])
+{
+	char full[GIT_PATH_MAX];
+	int64_t wall;
+	n_result r;
+
+	if (modified_ns(times, &wall) < 0 || complete(path, full) < 0)
+		return -1;
+	r = n_entry_set_modified(full, strlen(full), wall);
+	return r < 0 ? git_nocturne_failed(r) : 0;
+}
+
+/* 文書の次の保存が記録する時刻（n_document_set_modified）。読むだけに開いた文書は denied。 */
 int p_futimes(git_file fd, const struct p_timeval times[2])
 {
-	GIT_UNUSED(fd);
-	GIT_UNUSED(times);
-	errno = ENOSYS;
-	return -1;
+	struct open_file file;
+	int64_t wall;
+	n_result r;
+
+	if (modified_ns(times, &wall) < 0 || file_get(fd, &file) < 0)
+		return -1;
+	r = n_document_set_modified((n_document){file.handle}, wall);
+	return r < 0 ? git_nocturne_failed(r) : 0;
 }
 
 #endif

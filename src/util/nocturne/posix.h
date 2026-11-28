@@ -9,11 +9,9 @@
 #define INCLUDE_nocturne_posix_h__
 
 /*
- * libgit2's file layer on Nocturne, as win32/ is on Windows: the p_ calls
- * over the documents and folders of C: (nocturne.h). A git_file is a
- * document's handle; this layer keeps the position that read, write and
- * lseek move (posix.c). Nocturne has no file modes, links or times to set:
- * a document is S_IFREG | 0644, a folder S_IFDIR | 0755.
+ * Nocturne の上の libgit2 のファイルの層（Windows の win32/ にあたる）：C: の文書とフォルダー（nocturne.core の
+ * document）の上の p_ の呼び出し。git_file は開いた文書の表の項で、この層が read、write、lseek が動かす位置を持つ
+ * （posix.c）。Nocturne に mode とリンクは無い：文書は S_IFREG | 0644、フォルダーは S_IFDIR | 0755。
  */
 
 #include "git2_util.h"
@@ -21,9 +19,9 @@
 
 #include <stdarg.h>
 #include <time.h>
-#include <nocturne.h>
+#include <nocturne/core.h>
 
-typedef int GIT_SOCKET; /* a TCP connection's handle (streams/socket.c) */
+typedef int GIT_SOCKET; /* TCP の接続のハンドルの番号（streams/socket.c） */
 #define INVALID_SOCKET -1
 
 extern off64_t p_lseek(git_file fd, off64_t offset, int whence);
@@ -49,7 +47,7 @@ extern int p_ftruncate(git_file fd, off64_t size);
 extern int p_fsync(git_file fd);
 extern char *p_realpath(const char *path, char *resolved);
 
-/* No modes: nothing to mask. */
+/* mode は無い：消すものも無い。 */
 #define p_umask(m) ((mode_t)0)
 
 #define p_vsnprintf(b, c, f, a) vsnprintf(b, c, f, a)
@@ -57,12 +55,18 @@ extern char *p_realpath(const char *path, char *resolved);
 #define p_localtime_r(c, r) localtime_r(c, r)
 #define p_gmtime_r(c, r) gmtime_r(c, r)
 
-/* errno for a failed Nocturne call: its KABI_ERR_* code (errno.h names them). -1. */
+/* 失敗した Nocturne の呼び出しの errno：その結果コード N_ERR_*（errno.h の値と同じ）。-1 を返す。 */
 extern int git_nocturne_failed(n_result result);
+/* 結果コードの文を buf に NUL で終えて書き、buf を返す。 */
+extern const char *git_nocturne_result_text(n_result result, char *buf, size_t size);
+/* 完全なパス full のフォルダーの項の全部を git__calloc の領域に読んで *entries に置き、その数を返す（呼ぶ側が git__free
+   で返す）。失敗は結果コードで、*entries は NULL。 */
+extern n_result git_nocturne_folder_list(const char *full, struct n_entry **entries);
+/* NUL で終わる完全なパス full の項の記録：0 か、errno つきの -1。 */
+extern int git_nocturne_entry_info(const char *full, struct n_entry *entry);
 
-/* fd's document handle (-1, errno EBADF, for none), and whether p_open opened it only to read
-   (map.c maps those). */
-extern n_handle git_nocturne_handle(git_file fd);
+/* fd の文書のハンドルの番号（無ければ -1、errno EBADF）と、p_open が読むだけに開いたか（map.c がそれをマップする）。 */
+extern int32_t git_nocturne_handle(git_file fd);
 extern bool git_nocturne_reads_only(git_file fd);
 
 #endif
