@@ -591,7 +591,8 @@ static int extract_path(git_str *buf, const char *spec, size_t *pos)
 static int extract_how_many(int *n, const char *spec, size_t *pos)
 {
 	const char *end_ptr;
-	int parsed, accumulated;
+	int32_t parsed;
+	int accumulated;
 	char kind = spec[*pos];
 
 	GIT_ASSERT_ARG(spec[*pos] == '^' || spec[*pos] == '~');

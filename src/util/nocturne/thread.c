@@ -41,7 +41,7 @@ int git_thread_join(git_thread *thread, void **value_ptr)
 
 size_t git_thread_currentid(void)
 {
-	return (size_t)n_thread_id();
+	return (size_t)n_thread_self();
 }
 
 void git_thread_exit(void *value)

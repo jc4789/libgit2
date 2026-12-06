@@ -510,7 +510,7 @@ static int foreach_cb(void *buf, size_t len, void *payload)
 static const char *counting_objects_fmt = "Counting objects %d\r";
 static const char *compressing_objects_fmt = "Compressing objects: %.0f%% (%d/%d)";
 
-static int local_counting(int stage, unsigned int current, unsigned int total, void *payload)
+static int local_counting(int stage, uint32_t current, uint32_t total, void *payload)
 {
 	git_str progress_info = GIT_STR_INIT;
 	transport_local *t = payload;

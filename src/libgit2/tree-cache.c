@@ -81,7 +81,7 @@ static int read_tree_internal(
 	git_tree_cache *tree = NULL;
 	const char *name_start, *buffer;
 	size_t oid_size = git_oid_size(oid_type);
-	int count;
+	int32_t count;
 
 	buffer = name_start = *buffer_in;
 

@@ -813,7 +813,15 @@ int git_diff_print_callback__to_file_handle(
 	const git_diff_line *line,
 	void *payload)
 {
+#ifdef GIT_NOCTURNE
+	FILE *fp = payload;
+	if (!fp) {
+		git_error_set(GIT_ERROR_INVALID, "file handle required on Nocturne");
+		return -1;
+	}
+#else
 	FILE *fp = payload ? payload : stdout;
+#endif
 	int error;
 
 	GIT_UNUSED(delta);

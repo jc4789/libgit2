@@ -382,6 +382,7 @@ const void * git__memmem(const void *haystack, size_t haystacklen,
 	return NULL;
 }
 
+#ifndef GIT_NOCTURNE
 void git__hexdump(const char *buffer, size_t len)
 {
 	static const size_t LINE_WIDTH = 16;
@@ -439,6 +440,7 @@ void git__hexdump(const char *buffer, size_t len)
 
 	printf("\n");
 }
+#endif
 
 #ifdef GIT_LEGACY_HASH
 uint32_t git__hash(const void *key, int len, unsigned int seed)
@@ -823,11 +825,17 @@ int git__online_cpus(void)
 	if ((int)info.dwNumberOfProcessors > 0)
 		return (int)info.dwNumberOfProcessors;
 #elif defined(GIT_NOCTURNE)
-	/* アプリのスレッドを走らせる CPU。 */
-	struct n_processors info = { .bytes = sizeof(info) };
+	/* この job のスレッドが走れる CPU（job の問い N_JOB_QUERY_CPUS）。 */
+	_Alignas(struct n_frame) uint8_t buf[sizeof(struct n_frame) + sizeof(struct n_job_cpus)];
+	struct n_frame *frame = (struct n_frame *)buf;
 
-	if (n_cpu_info(&info) >= 0 && info.scheduler > 0)
-		return info.scheduler > INT_MAX ? INT_MAX : (int)info.scheduler;
+	if (n_handle_query(n_process_startup()->job, N_TEXT(N_JOB_QUERY_CPUS), frame, sizeof(buf)) >= 0 &&
+	    frame->schema_lo == N_JOB_CPUS_SCHEMA.lo && frame->schema_hi == N_JOB_CPUS_SCHEMA.hi &&
+	    frame->payload_bytes >= sizeof(struct n_job_cpus)) {
+		const struct n_job_cpus *cpus = n_frame_payload(frame);
+		if (cpus->usable > 0)
+			return cpus->usable > INT_MAX ? INT_MAX : (int)cpus->usable;
+	}
 #elif defined(hpux) || defined(__hpux) || defined(_hpux)
 	struct pst_dynamic psd;
 

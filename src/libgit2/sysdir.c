@@ -274,20 +274,24 @@ static int git_sysdir_guess_system_dirs(git_str *out)
 }
 
 #ifdef GIT_NOCTURNE
-/* 文を書く関数（out text）が返すフォルダーを、パスを '/' で書く libgit2 の形で out に置く。get が失敗すれば out は空。 */
-static int set_folder(git_str *out, n_result (*get)(char *, size_t))
+static int set_nocturne_home(git_str *out)
 {
+	const char *env = getenv("HOME");
 	char folder[GIT_PATH_MAX];
-	n_result length = get(folder, sizeof(folder) - 1);
-
-	if (length < 0 || (size_t)length > sizeof(folder) - 1) {
-		git_str_clear(out);
+	if (env && *env) {
+		if (git_str_sets(out, env) < 0)
+			return -1;
+		git_fs_path_mkposix(out->ptr);
 		return 0;
 	}
-	if (git_str_set(out, folder, (size_t)length) < 0)
-		return -1;
-
-	git_fs_path_mkposix(out->ptr);
+	const struct n_startup_frame *sf = n_process_startup();
+	if (sf && sf->program && git_nocturne_query_path(sf->program, folder, sizeof(folder), NULL) >= 0 && folder[0]) {
+		if (git_str_sets(out, folder) < 0)
+			return -1;
+		git_fs_path_mkposix(out->ptr);
+		return 0;
+	}
+	git_str_clear(out);
 	return 0;
 }
 #endif
@@ -342,8 +346,7 @@ static int git_sysdir_guess_home_dirs(git_str *out)
 
 	return find_win32_dirs(out, global_tmpls);
 #elif defined(GIT_NOCTURNE)
-	/* 利用者のフォルダー C:\Users\<名前>（システムは "C:\"）。 */
-	return set_folder(out, n_user_folder);
+	return set_nocturne_home(out);
 #else
 	int error;
 	uid_t uid, euid;
@@ -399,9 +402,7 @@ static int git_sysdir_guess_xdg_dirs(git_str *out)
 
 	return find_win32_dirs(out, global_tmpls);
 #elif defined(GIT_NOCTURNE)
-	/* 呼んだアプリのデータのフォルダー（n_app_data_folder。名前はアプリの身元で、ほかのアプリのフォルダーは名指せない）。
-	   アプリの身元の無いプログラムには無い。 */
-	return set_folder(out, n_app_data_folder);
+	return set_nocturne_home(out);
 #else
 	git_str env = GIT_STR_INIT;
 	int error;

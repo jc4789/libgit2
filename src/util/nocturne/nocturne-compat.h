@@ -18,6 +18,37 @@
 #include <stdint.h>
 #include <time.h>
 
+/* errno の名前。Nocturne の errno は core.NLIB の結果コードの種類（enum n_error）と一つの空間なので（c.NLIB の
+ * errno.h）、libgit2 が見分ける名前をその種類に付ける。ENOTDIR と EISDIR は、どちらも項の型が操作に合わないこと。 */
+#include <nocturne/core/result.h>
+#define ENOENT       N_ERR_NOT_FOUND
+#define EEXIST       N_ERR_EXISTS
+#define EACCES       N_ERR_DENIED
+#define EPERM        N_ERR_DENIED
+#define ENOMEM       N_ERR_NO_MEMORY
+#define EINVAL       N_ERR_INVALID
+#define ENOTDIR      N_ERR_WRONG_TYPE
+#define EISDIR       N_ERR_WRONG_TYPE
+#define EBADF        N_ERR_NO_HANDLE
+#define EBUSY        N_ERR_BUSY
+#define EAGAIN       N_ERR_NOT_READY
+#define EWOULDBLOCK  N_ERR_NOT_READY
+#define EPIPE        N_ERR_CLOSED
+#define ETIMEDOUT    N_ERR_TIMEOUT
+#define ENAMETOOLONG N_ERR_TOO_LARGE
+#define ENOTEMPTY    N_ERR_NOT_EMPTY
+#define EIO          N_ERR_IO
+#define ENOSYS       N_ERR_UNSUPPORTED
+#define ENOSPC       N_ERR_NO_SPACE
+/* Nocturne の呼び出しは途中で割り込まれない：EINTR はどの種類とも等しくない。 */
+#define EINTR        (-1)
+
+/* ASCII の大小を問わない比較は、libgit2 自身の実装（util.c）を使う。 */
+extern int git__strcasecmp(const char *a, const char *b);
+extern int git__strncasecmp(const char *a, const char *b, size_t sz);
+#define strcasecmp git__strcasecmp
+#define strncasecmp git__strncasecmp
+
 typedef ptrdiff_t ssize_t;
 #define SSIZE_MAX PTRDIFF_MAX
 

@@ -1828,7 +1828,7 @@ static int checkout_blob(
 }
 
 static int checkout_remove_the_old(
-	unsigned int *actions,
+	uint32_t *actions,
 	checkout_data *data)
 {
 	int error = 0;
@@ -1887,7 +1887,7 @@ static int checkout_remove_the_old(
 }
 
 static int checkout_create_the_new(
-	unsigned int *actions,
+	uint32_t *actions,
 	checkout_data *data)
 {
 	int error = 0;
@@ -1916,7 +1916,7 @@ static int checkout_create_the_new(
 }
 
 static int checkout_create_submodules(
-	unsigned int *actions,
+	uint32_t *actions,
 	checkout_data *data)
 {
 	git_diff_delta *delta;

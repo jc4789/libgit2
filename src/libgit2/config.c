@@ -1368,10 +1368,14 @@ int git_config_lookup_map_value(
 			break;
 		}
 
-		case GIT_CONFIGMAP_INT32:
-			if (git_config_parse_int32(out, value) == 0)
+		case GIT_CONFIGMAP_INT32: {
+			int32_t val;
+			if (git_config_parse_int32(&val, value) == 0) {
+				*out = val;
 				return 0;
+			}
 			break;
+		}
 
 		case GIT_CONFIGMAP_STRING:
 			if (value && strcasecmp(value, m->str_match) == 0) {
@@ -1411,9 +1415,12 @@ int git_config_parse_bool(int *out, const char *value)
 	if (git__parse_bool(out, value) == 0)
 		return 0;
 
-	if (git_config_parse_int32(out, value) == 0) {
-		*out = !!(*out);
-		return 0;
+	{
+		int32_t val;
+		if (git_config_parse_int32(&val, value) == 0) {
+			*out = !!val;
+			return 0;
+		}
 	}
 
 	git_error_set(GIT_ERROR_CONFIG, "failed to parse '%s' as a boolean", value ? value : "(null)");

@@ -1176,7 +1176,7 @@ int git_fs_path_direach(
 	int (*fn)(void *, git_str *),
 	void *arg)
 {
-	struct n_entry *entries = NULL;
+	struct git_nocturne_entry *entries = NULL;
 	n_result count, i;
 	ssize_t wd_len;
 	int error = 0;
@@ -1557,7 +1557,7 @@ int git_fs_path_diriter_fullpath(
 /* フォルダーが挙げたとおりの項：自分の呼び出しは無い。 */
 int git_fs_path_diriter_stat(struct stat *out, git_fs_path_diriter *diriter)
 {
-	const struct n_entry *entry;
+	const struct git_nocturne_entry *entry;
 
 	GIT_ASSERT_ARG(out);
 	GIT_ASSERT_ARG(diriter);
@@ -1567,12 +1567,12 @@ int git_fs_path_diriter_stat(struct stat *out, git_fs_path_diriter *diriter)
 	memset(out, 0, sizeof(*out));
 	out->st_dev = 1;
 	out->st_ino = entry->id;
-	out->st_mode = entry->kind == N_KIND_FOLDER ? (S_IFDIR | 0755) : (S_IFREG | 0644);
+	out->st_mode = entry->is_dir ? (S_IFDIR | 0755) : (S_IFREG | 0644);
 	out->st_nlink = 1;
-	out->st_uid = entry->owner;
+	out->st_uid = 0;
 	out->st_size = (int64_t)entry->size;
-	out->st_mtim.tv_sec = entry->modified;
-	out->st_mtim.tv_nsec = entry->modified_ns;
+	out->st_mtim.tv_sec = entry->modified_sec;
+	out->st_mtim.tv_nsec = entry->modified_nsec;
 	out->st_atim = out->st_mtim;
 	out->st_ctim = out->st_mtim;
 	return 0;
@@ -2188,25 +2188,17 @@ done:
 
 #elif defined(GIT_NOCTURNE)
 
-/* 名前は利用者（0 はシステム）が持つ。sudo は無い。 */
+/* Nocturne はケイパビリティモデルであり所有者 UID 権限を持たない。到達できるパスであれば許可済みと扱う。 */
 int git_fs_path_owner_is(
 	bool *out,
 	const char *path,
 	git_fs_path_owner_t owner_type)
 {
-	struct n_identity self;
 	struct stat st;
-	n_result result;
 
 	if (mock_owner) {
 		*out = ((mock_owner & owner_type) != 0);
 		return 0;
-	}
-
-	if ((result = n_identity_self(&self)) < 0) {
-		git_nocturne_failed(result);
-		git_error_set(GIT_ERROR_OS, "could not read this program's identity");
-		return -1;
 	}
 
 	if (p_lstat(path, &st) != 0) {
@@ -2217,8 +2209,7 @@ int git_fs_path_owner_is(
 		return -1;
 	}
 
-	*out = ((owner_type & GIT_FS_PATH_OWNER_CURRENT_USER) != 0 && st.st_uid == self.user) ||
-	       ((owner_type & GIT_FS_PATH_OWNER_ADMINISTRATOR) != 0 && st.st_uid == 0);
+	*out = (owner_type & (GIT_FS_PATH_OWNER_CURRENT_USER | GIT_FS_PATH_OWNER_ADMINISTRATOR)) != 0;
 	return 0;
 }
 

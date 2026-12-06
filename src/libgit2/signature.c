@@ -365,7 +365,8 @@ int git_signature__parse(git_signature *sig, const char **buffer_out,
 
 		/* do we have a timezone? */
 		if (time_end + 1 < buffer_end) {
-			int offset, hours, mins;
+			int32_t offset;
+			int hours, mins;
 			const char *tz_start, *tz_end;
 
 			tz_start = time_end + 1;

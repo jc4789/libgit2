@@ -1205,23 +1205,25 @@ void git_futils_filestamp_set_from_stat(
 
 #ifdef GIT_NOCTURNE
 
-/*
- * フォルダーには保存するハンドルが無い。このハンドルが書いていない文書の保存は、その前の記録（作ったこと、名前を変えたこと）
- * が媒体に載るのを待つ（nocturne.core の document_commit）：戻った時、path はそこでその文書を名指す。
- */
 int git_futils_fsync_parent(const char *path)
 {
-	n_document document;
+	n_handle h = 0;
 	n_result result;
 
-	if ((result = n_document_open(path, strlen(path), N_DOCUMENT_ACCESS_EDIT, &document)) < 0) {
+	if ((result = git_nocturne_open_path(path, N_STORE_ACCESS_READ | N_STORE_ACCESS_WRITE, 0, NULL, &h)) < 0) {
 		git_nocturne_failed(result);
 		git_error_set(GIT_ERROR_OS, "failed to open '%s' to save its name", path);
 		return -1;
 	}
 
-	result = n_document_commit(document, N_DOCUMENT_COMMIT_KIND_WAIT);
-	n_handle_close((n_handle){document.handle});
+	{
+		struct n_io_sqe sqe = {
+			.op = N_STORE_COMMIT,
+			.handle = h,
+		};
+		result = n_io_call(&sqe, NULL);
+	}
+	n_handle_close(h);
 
 	if (result < 0) {
 		git_nocturne_failed(result);

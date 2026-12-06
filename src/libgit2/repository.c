@@ -1891,8 +1891,9 @@ bool git_repository__reserved_names(
 static int check_repositoryformatversion(int *version, git_config *config)
 {
 	int error;
+	int32_t ver32 = 0;
 
-	error = git_config_get_int32(version, config, "core.repositoryformatversion");
+	error = git_config_get_int32(&ver32, config, "core.repositoryformatversion");
 
 	/* git ignores this if the config variable isn't there */
 	if (error == GIT_ENOTFOUND)
@@ -1900,6 +1901,8 @@ static int check_repositoryformatversion(int *version, git_config *config)
 
 	if (error < 0)
 		return -1;
+
+	*version = ver32;
 
 	if (*version < 0) {
 		git_error_set(GIT_ERROR_REPOSITORY,

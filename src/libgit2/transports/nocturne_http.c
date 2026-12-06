@@ -121,7 +121,7 @@ typedef struct {
 	/* read's */
 	bool stop;
 
-	/* 取り消しの channel の組（無ければ -1）：要求が cancel を見張り、end_exchange が stop_end を閉じる */
+	/* 取り消しの channel の組（無ければ 0）：要求が cancel を見張り、end_exchange が stop_end を閉じる */
 	n_handle cancel;
 	n_handle stop_end;
 } nocturne_exchange;
@@ -318,9 +318,9 @@ static void exchange_free(nocturne_exchange *x)
 	git__free(x->content_type);
 	git__free(x->location);
 	git__free(x->buffer);
-	if (x->cancel.handle >= 0)
+	if (x->cancel)
 		n_handle_close(x->cancel);
-	if (x->stop_end.handle >= 0)
+	if (x->stop_end)
 		n_handle_close(x->stop_end);
 	cnd_destroy(&x->changed);
 	mtx_destroy(&x->lock);
@@ -341,8 +341,10 @@ static void end_exchange(nocturne_stream *s)
 	mtx_unlock(&x->lock);
 
 	/* 相手の端が閉じると、要求の網の待ちは ECANCELED で終わる。 */
-	n_handle_close(x->stop_end);
-	x->stop_end.handle = -1;
+	if (x->stop_end) {
+		n_handle_close(x->stop_end);
+		x->stop_end = 0;
+	}
 
 	thrd_join(s->thread, NULL);
 	exchange_free(x);
@@ -481,7 +483,7 @@ static int start_exchange(nocturne_stream *s)
 		goto failed;
 	}
 
-	x->cancel.handle = x->stop_end.handle = -1;
+	x->cancel = x->stop_end = 0;
 
 	x->headers_len = headers.size;
 	x->url = git_str_detach(&url);
@@ -498,16 +500,18 @@ static int start_exchange(nocturne_stream *s)
 	}
 
 	{
-		n_channel cancel, stop_end;
+		const struct n_startup_frame *sf = n_process_startup();
+		n_handle job = sf ? sf->job : 0;
+		n_handle cancel = 0, stop_end = 0;
 
-		if (n_channel_pair(&stop_end, &cancel) < 0) {
+		if (n_channel_create(job, &stop_end, &cancel) < 0) {
 			exchange_free(x);
 			git_error_set(GIT_ERROR_OS, "could not make the HTTP request's cancel channel");
 			return -1;
 		}
 
-		x->cancel.handle = cancel.handle;
-		x->stop_end.handle = stop_end.handle;
+		x->cancel = cancel;
+		x->stop_end = stop_end;
 	}
 
 	if (thrd_create(&s->thread, run_exchange, x) != thrd_success) {

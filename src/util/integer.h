@@ -53,7 +53,13 @@ GIT_INLINE(int) git__is_int(int64_t p)
 #if (__has_builtin(__builtin_add_overflow) || \
      (defined(__GNUC__) && (__GNUC__ >= 5)))
 
-# if (SIZE_MAX == UINT_MAX)
+# if defined(GIT_NOCTURNE)
+/* Nocturne の int は 64 bit で、size_t と unsigned int は幅が同じでも別の型。型を問わない組み込みを使う。 */
+#  define git__add_sizet_overflow(out, one, two) \
+     __builtin_add_overflow(one, two, out)
+#  define git__multiply_sizet_overflow(out, one, two) \
+     __builtin_mul_overflow(one, two, out)
+# elif (SIZE_MAX == UINT_MAX)
 #  define git__add_sizet_overflow(out, one, two) \
      __builtin_uadd_overflow(one, two, out)
 #  define git__multiply_sizet_overflow(out, one, two) \
@@ -73,9 +79,9 @@ GIT_INLINE(int) git__is_int(int64_t p)
 # endif
 
 # define git__add_int_overflow(out, one, two) \
-    __builtin_sadd_overflow(one, two, out)
+    __builtin_add_overflow(one, two, out)
 # define git__sub_int_overflow(out, one, two) \
-    __builtin_ssub_overflow(one, two, out)
+    __builtin_sub_overflow(one, two, out)
 
 # define git__add_int64_overflow(out, one, two) \
     __builtin_add_overflow(one, two, out)
