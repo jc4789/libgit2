@@ -98,7 +98,6 @@ n_result git_nocturne_query_path(n_handle h, char *buf, size_t cap, size_t *out_
 	    frame->payload_bytes < sizeof(struct n_store_path))
 		return -N_ERR_CORRUPT;
 	const struct n_store_path *sp = (const struct n_store_path *)n_frame_payload(frame);
-	if (!n_frame_slice_fits(frame, sp->path, 1))
 		return -N_ERR_CORRUPT;
 	n_text t = n_frame_text(frame, sp->path);
 	if (t.byte_len >= cap)
@@ -127,13 +126,11 @@ static n_result query_handle_entry(n_handle h, struct git_nocturne_entry *entry)
 	entry->size = info->size;
 	split_wall_ns(info->modified, &entry->modified_sec, &entry->modified_nsec);
 	entry->is_dir = true;
-	if (n_frame_slice_fits(frame, info->type, 1)) {
 		n_text ty = n_frame_text(frame, info->type);
 		if (ty.byte_len == sizeof(N_TYPE_FILE) - 1 &&
 		    memcmp(ty.utf8_ptr, N_TYPE_FILE, sizeof(N_TYPE_FILE) - 1) == 0)
 			entry->is_dir = false;
 	}
-	if (n_frame_slice_fits(frame, info->name, 1)) {
 		n_text nm = n_frame_text(frame, info->name);
 		size_t copy = (size_t)nm.byte_len;
 		if (copy >= sizeof(entry->name))
@@ -211,7 +208,6 @@ static void ensure_cwd_locked(void)
 	    n_frame_is(sf->frame, N_COMMAND_START_SCHEMA) &&
 	    sf->frame->payload_bytes >= sizeof(struct n_command_start)) {
 		const struct n_command_start *cs = (const struct n_command_start *)n_frame_payload(sf->frame);
-		if (n_frame_slice_fits(sf->frame, cs->cwd_path, 1) && cs->cwd_path.count > 0) {
 			n_text t = n_frame_text(sf->frame, cs->cwd_path);
 			if (t.byte_len < sizeof(cwd_path)) {
 				normalize_path((const char *)t.utf8_ptr, (size_t)t.byte_len, cwd_path, sizeof(cwd_path));
@@ -546,8 +542,6 @@ n_result git_nocturne_folder_list(const char *full, struct git_nocturne_entry **
 			cap = new_cap;
 		}
 		for (uint64_t i = 0; i < batch; i++) {
-			if (!n_frame_slice_fits(frame, ch[i].name, 1) ||
-			    !n_frame_slice_fits(frame, ch[i].type, 1)) {
 				r = -N_ERR_CORRUPT;
 				break;
 			}
