@@ -77,6 +77,9 @@ typedef git_atomic32 git_atomic_ssize;
 #   include "unix/pthread.h"
 #endif
 
+/* Nocturne の atomic の操作は nocturne/thread.h。 */
+#ifndef GIT_NOCTURNE
+
 /*
  * Atomically sets the contents of *a to be val.
  */
@@ -260,6 +263,8 @@ GIT_INLINE(int64_t) git_atomic64_get(git_atomic64 *a)
 }
 
 #endif
+
+#endif /* GIT_NOCTURNE */
 
 #else
 

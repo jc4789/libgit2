@@ -60,4 +60,74 @@ int git_rwlock_wrlock(git_rwlock *lock);
 int git_rwlock_wrunlock(git_rwlock *lock);
 int git_rwlock_free(git_rwlock *lock);
 
+/* atomic の操作は ISO C の <stdatomic.h>。tsuki はその操作を _Atomic でない普通の物（git_atomic32 などの val、ポインター）にも
+   許す。返す値は libgit2 の決まりどおり、足した・引いた後の値。 */
+
+#include <stdatomic.h>
+
+#define GIT_MEMORY_BARRIER atomic_thread_fence(memory_order_seq_cst)
+
+GIT_INLINE(void) git_atomic32_set(git_atomic32 *a, int val)
+{
+	atomic_store_explicit(&a->val, val, memory_order_seq_cst);
+}
+
+GIT_INLINE(int) git_atomic32_inc(git_atomic32 *a)
+{
+	return atomic_fetch_add_explicit(&a->val, 1, memory_order_seq_cst) + 1;
+}
+
+GIT_INLINE(int) git_atomic32_add(git_atomic32 *a, int32_t addend)
+{
+	return atomic_fetch_add_explicit(&a->val, addend, memory_order_seq_cst) + addend;
+}
+
+GIT_INLINE(int) git_atomic32_dec(git_atomic32 *a)
+{
+	return atomic_fetch_sub_explicit(&a->val, 1, memory_order_seq_cst) - 1;
+}
+
+GIT_INLINE(int) git_atomic32_get(git_atomic32 *a)
+{
+	return atomic_load_explicit(&a->val, memory_order_seq_cst);
+}
+
+GIT_INLINE(void *) git_atomic__compare_and_swap(
+	void * volatile *ptr, void *oldval, void *newval)
+{
+	void *foundval = oldval;
+	atomic_compare_exchange_strong_explicit(ptr, &foundval, newval, memory_order_seq_cst, memory_order_seq_cst);
+	return foundval;
+}
+
+GIT_INLINE(volatile void *) git_atomic__swap(
+	void * volatile *ptr, void *newval)
+{
+	return atomic_exchange_explicit(ptr, newval, memory_order_seq_cst);
+}
+
+GIT_INLINE(volatile void *) git_atomic__load(void * volatile *ptr)
+{
+	return atomic_load_explicit(ptr, memory_order_seq_cst);
+}
+
+#ifdef GIT_ARCH_64
+
+GIT_INLINE(int64_t) git_atomic64_add(git_atomic64 *a, int64_t addend)
+{
+	return atomic_fetch_add_explicit(&a->val, addend, memory_order_seq_cst) + addend;
+}
+
+GIT_INLINE(void) git_atomic64_set(git_atomic64 *a, int64_t val)
+{
+	atomic_store_explicit(&a->val, val, memory_order_seq_cst);
+}
+
+GIT_INLINE(int64_t) git_atomic64_get(git_atomic64 *a)
+{
+	return atomic_load_explicit(&a->val, memory_order_seq_cst);
+}
+
+#endif
+
 #endif
