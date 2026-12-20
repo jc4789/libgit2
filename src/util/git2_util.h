@@ -30,10 +30,13 @@ typedef struct git_str git_str;
 #endif
 #define GIT_INLINE(type) static GIT_INLINE_KEYWORD type
 
-/** Support for gcc/clang __has_builtin intrinsic (tsuki has no such name) */
-#if !defined(__tsuki__) && !defined(__has_builtin)
+/* tsuki has no __has_builtin: the tsuki branches come first and never ask. */
+#if !defined(__tsuki__)
+/** Support for gcc/clang __has_builtin intrinsic */
+#ifndef __has_builtin
 # define __has_builtin(x) 0
 #endif
+#endif /* !__tsuki__ */
 
 /**
  * Declare that a function's return value must be used.
