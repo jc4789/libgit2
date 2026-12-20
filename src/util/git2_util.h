@@ -19,7 +19,9 @@
 typedef struct git_str git_str;
 
 /** Declare a function as always inlined. */
-#if defined(_MSC_VER)
+#if defined(__tsuki__)
+# define GIT_INLINE_KEYWORD inline
+#elif defined(_MSC_VER)
 # define GIT_INLINE_KEYWORD __inline
 #elif defined(__GNUC__)
 # define GIT_INLINE_KEYWORD __inline__
@@ -28,8 +30,8 @@ typedef struct git_str git_str;
 #endif
 #define GIT_INLINE(type) static GIT_INLINE_KEYWORD type
 
-/** Support for gcc/clang __has_builtin intrinsic */
-#ifndef __has_builtin
+/** Support for gcc/clang __has_builtin intrinsic (tsuki has no such name) */
+#if !defined(__tsuki__) && !defined(__has_builtin)
 # define __has_builtin(x) 0
 #endif
 

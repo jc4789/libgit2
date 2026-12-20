@@ -49,17 +49,25 @@ GIT_INLINE(int) git__is_int(int64_t p)
 	return p == (int64_t)r;
 }
 
+/* tsuki: the checked arithmetic of C23 (<stdckdint.h>), which takes any integer types */
+#if defined(__tsuki__)
+
+# include <stdckdint.h>
+
+# define git__add_sizet_overflow(out, one, two) ckd_add(out, one, two)
+# define git__multiply_sizet_overflow(out, one, two) ckd_mul(out, one, two)
+
+# define git__add_int_overflow(out, one, two) ckd_add(out, one, two)
+# define git__sub_int_overflow(out, one, two) ckd_sub(out, one, two)
+
+# define git__add_int64_overflow(out, one, two) ckd_add(out, one, two)
+# define git__multiply_int64_overflow(out, one, two) ckd_mul(out, one, two)
+
 /* Use clang/gcc compiler intrinsics whenever possible */
-#if (__has_builtin(__builtin_add_overflow) || \
+#elif (__has_builtin(__builtin_add_overflow) || \
      (defined(__GNUC__) && (__GNUC__ >= 5)))
 
-# if defined(GIT_NOCTURNE)
-/* Nocturne の int は 64 bit で、size_t と unsigned int は幅が同じでも別の型。型を問わない組み込みを使う。 */
-#  define git__add_sizet_overflow(out, one, two) \
-     __builtin_add_overflow(one, two, out)
-#  define git__multiply_sizet_overflow(out, one, two) \
-     __builtin_mul_overflow(one, two, out)
-# elif (SIZE_MAX == UINT_MAX)
+# if (SIZE_MAX == UINT_MAX)
 #  define git__add_sizet_overflow(out, one, two) \
      __builtin_uadd_overflow(one, two, out)
 #  define git__multiply_sizet_overflow(out, one, two) \

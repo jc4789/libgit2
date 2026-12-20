@@ -14,6 +14,7 @@
  * nocturne/posix.h にある。
  */
 
+#include <stdbit.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <time.h>
@@ -105,12 +106,14 @@ struct p_stat {
 #define O_APPEND  0x0400
 
 /* big-endian（"network"）の順。Git の pack、index、graph のファイルの順で、ほかの層はこの名を socket の見出しから取る。 */
-#if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+#if __STDC_ENDIAN_NATIVE__ == __STDC_ENDIAN_BIG__
 static inline uint32_t htonl(uint32_t x) { return x; }
 static inline uint16_t htons(uint16_t x) { return x; }
 #else
-static inline uint32_t htonl(uint32_t x) { return __builtin_bswap32(x); }
-static inline uint16_t htons(uint16_t x) { return __builtin_bswap16(x); }
+static inline uint32_t htonl(uint32_t x) {
+	return (uint32_t)(x >> 24 | (x >> 8 & 0xff00u) | (x << 8 & 0xff0000u) | x << 24);
+}
+static inline uint16_t htons(uint16_t x) { return (uint16_t)(x >> 8 | x << 8); }
 #endif
 #define ntohl(x) htonl(x)
 #define ntohs(x) htons(x)
